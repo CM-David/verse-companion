@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Verse Companion">
+<meta name="theme-color" content="#070b12">
+<meta name="format-detection" content="telephone=no">
+<title>Verse Companion</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/mining.css">
+<link rel="stylesheet" href="css/blueprints.css">
+<link rel="stylesheet" href="css/social.css">
+<link rel="stylesheet" href="css/org.css">
+<link rel="stylesheet" href="css/more.css">
+</head>
+<body>
+<div id="boot" class="boot">
+  <div class="boot-mark" aria-hidden="true"></div>
+  <p id="boot-text">Starting…</p>
+</div>
+
+<section id="pair" class="pair" hidden>
+  <div class="pair-card">
+    <div class="boot-mark" aria-hidden="true"></div>
+    <h1>Verse Companion</h1>
+    <p class="muted">Enter the 6-digit PIN shown in the helper window on your PC.</p>
+    <div id="pin-dots" class="pin-dots" aria-live="polite"></div>
+    <div id="pin-pad" class="pin-pad"></div>
+    <p id="pair-error" class="pair-error" role="alert"></p>
+    <p class="fine">Unofficial fan-made tool. Not endorsed by or affiliated with Cloud Imperium Games or Roberts Space Industries.</p>
+  </div>
+</section>
+
+<div id="app" class="app" hidden>
+  <nav id="rail" class="rail" aria-label="Sections"></nav>
+  <div class="main">
+    <header class="topbar">
+      <div class="top-left">
+        <h1 id="top-title">Flight</h1>
+        <span id="top-sub" class="top-sub"></span>
+      </div>
+      <div class="top-right">
+        <span id="top-alert" class="top-alert" hidden></span>
+        <span id="top-demo" class="chip warn" hidden>Demo data</span>
+        <button id="top-link" class="chip link-chip" type="button">Connecting…</button>
+        <span id="top-clock" class="top-clock"></span>
+      </div>
+    </header>
+    <main id="screens" class="screens"></main>
+  </div>
+</div>
+
+<div id="sheet-root"></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<video id="awake" playsinline muted loop hidden></video>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

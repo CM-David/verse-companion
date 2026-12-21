@@ -1,0 +1,51 @@
+VERSE COMPANION
+An unofficial touch-screen companion for Star Citizen on an iPad.
+Not endorsed by or affiliated with Cloud Imperium Games or Roberts Space Industries.
+
+
+TRY IT FIRST (no game needed)
+
+  1. Double-click "Run demo.bat".
+     - If Windows says the program is unrecognised: More info > Run anyway.
+     - If Windows Firewall asks: allow it on Private networks.
+  2. A window opens and shows an address (like http://192.168.1.20:8765)
+     and a 6-digit PIN.
+  3. On the iPad, open Safari, type that address, then the PIN.
+  4. Everything you see is made-up demo data. Close the window to stop.
+
+
+USE IT WITH THE GAME
+
+  1. Double-click "VerseCompanion.exe". Leave its window open while you play.
+  2. In Star Citizen: Options > Comms, FOIP, VR & Head Tracking
+         Game Telemetry          = Yes
+         Game Telemetry Actions  = Yes   (lets the tablet's buttons work)
+         Game Telemetry Debug Info = Yes (optional: frame rate and ping)
+  3. On the iPad, open Safari, type the address from the helper window,
+     then the PIN.
+  4. In Safari: Share > Add to Home Screen, to run it full screen.
+
+
+PLAY WITH FRIENDS (Social and Org)
+
+  - Open Social and choose a handle. Out of the box you are alone on your
+    own hub: there is no central server.
+  - To play together, one of you opens Social > Me and hub and switches on
+    "Let friends use my hub". The others tap "Join a friend's hub" there and
+    type the address and join code it shows.
+  - README.md ("Playing with other people") explains friends over the
+    internet and what to watch out for.
+
+
+GOOD TO KNOW
+
+  - The iPad and the PC must be on the same home network.
+  - Needs Star Citizen Alpha 5.0 or later (the version with Game Telemetry)
+    and an iPad on iPadOS 15 or later.
+  - This has not yet been run against the real game, on Windows, or on a real
+    iPad. README.md says what was and was not tested, and what to try if
+    something does not work.
+  - It is free and must stay free. README.md explains the rules it follows.
+
+Everything else is in README.md.
+The "source" folder holds the full source code.

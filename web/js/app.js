@@ -1,0 +1,177 @@
+// Start-up, pairing, the section rail and routing live data to the open screen.
+import { state, api, on, h, svg, clear, connectEvents, disconnectEvents, prefs, toast, setText, fmt, setAwake } from './core.js';
+import { initPads } from './pads.js';
+import { initAlerts } from './alerts.js';
+import { LINK_TEXT } from './widgets.js';
+import foot from './sections/foot.js';
+import flight from './sections/flight.js';
+import mining from './sections/mining.js';
+import blueprints from './sections/blueprints.js';
+import social from './sections/social.js';
+import org from './sections/org.js';
+import more from './sections/more.js';
+import settings from './sections/settings.js';
+
+const sections = [foot, flight, mining, blueprints, social, org, more, settings];
+const byId = new Map(sections.map((s) => [s.id, s]));
+const $ = (id) => document.getElementById(id);
+let current = null;
+let wasInVehicle = null;
+let wired = false;
+
+// ---- pairing ----------------------------------------------------------------
+function showPairing(message) {
+  disconnectEvents();
+  $('boot').hidden = true;
+  $('app').hidden = true;
+  $('pair').hidden = false;
+  let pin = '';
+  const dots = $('pin-dots'), pad = $('pin-pad'), err = $('pair-error');
+  err.textContent = message || '';
+  const draw = () => { clear(dots); for (let i = 0; i < 6; i++) dots.append(h('i', { class: i < pin.length ? 'on' : '' })); };
+  const press = async (k) => {
+    if (k === '⌫') pin = pin.slice(0, -1);
+    else if (pin.length < 6) pin += k;
+    draw();
+    if (pin.length < 6) return;
+    err.textContent = '';
+    try {
+      const r = await api('/api/pair', { body: { pin } });
+      state.token = r.token;
+      localStorage.setItem('vc.token', r.token);
+      $('pair').hidden = true;
+      start();
+    } catch (e) {
+      err.textContent = e.message;
+      pin = '';
+      draw();
+    }
+  };
+  clear(pad);
+  for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫']) {
+    pad.append(k ? h('button', { type: 'button', text: k, onclick: () => press(k) }) : h('span'));
+  }
+  draw();
+}
+
+// ---- sections ---------------------------------------------------------------
+const ctx = {
+  go(id, arg) { show(id, arg); },
+  setBadge(id, n) {
+    const b = document.querySelector(`#rail button[data-id="${id}"] .dot`);
+    if (b) b.hidden = !n;
+  },
+};
+
+function buildRail() {
+  const rail = $('rail');
+  clear(rail);
+  for (const s of sections) {
+    if (s.id === 'settings') rail.append(h('div', { class: 'rail-gap' }));
+    rail.append(h('button', { type: 'button', dataset: { id: s.id }, onclick: () => { show(s.id); } }, svg(s.icon), h('span', { text: s.short || s.title }), h('i', { class: 'dot', hidden: true })));
+  }
+}
+
+function show(id, arg) {
+  const s = byId.get(id) || foot;
+  if (current && current !== s) {
+    current.root.hidden = true;
+    if (current.hide) current.hide();
+  }
+  if (!s.root) {
+    s.root = h('section', { class: 'screen', dataset: { id: s.id } });
+    $('screens').append(s.root);
+    try { s.mount(s.root, ctx); } catch (e) { console.error(e); s.root.append(h('div', { class: 'empty' }, h('b', { text: 'This screen failed to open' }), e.message)); }
+  }
+  s.root.hidden = false;
+  current = s;
+  prefs.set('screen', s.id);
+  for (const b of document.querySelectorAll('#rail button')) b.classList.toggle('on', b.dataset.id === s.id);
+  setText($('top-title'), s.title);
+  if (s.show) s.show(arg);
+  if (s.onStatus && state.status) s.onStatus(state.status);
+  if (s.onFrame) s.onFrame(state.frame);
+}
+
+// ---- top bar ----------------------------------------------------------------
+function drawTop() {
+  const link = state.status && state.status.link;
+  const chip = $('top-link');
+  let text, kind;
+  if (!state.online) [text, kind] = ['Helper offline', 'bad'];
+  else if (!link) [text, kind] = ['Connecting…', 'warn'];
+  else {
+    [text, kind] = LINK_TEXT[link.state] || [link.state, 'warn'];
+    if (link.state === 'live' && link.hz) text = `Live · ${Math.round(link.hz)} Hz`;
+  }
+  setText(chip, text);
+  chip.className = 'chip link-chip ' + kind;
+  $('top-demo').hidden = !(link && link.demo);
+
+  const f = state.frame;
+  const st = f && f.actor && f.actor.state;
+  const hier = ((st && st.location && st.location.hierarchy) || []).map((x) => x.displayName).filter(Boolean);
+  const ship = f && f.vehicle && f.vehicle.state && (f.vehicle.state.name || '');
+  const who = (st && st.playerName) || (state.status && state.status.session && state.status.session.player) || '';
+  setText($('top-sub'), [who, ship, hier[hier.length - 1]].filter(Boolean).join('  ·  '));
+}
+function drawClock() { setText($('top-clock'), fmt.clock(Date.now())); }
+
+// ---- live data --------------------------------------------------------------
+function onFrame(f) {
+  const inVehicle = !!(f && f.vehicle && f.vehicle.state);
+  if (f && wasInVehicle !== inVehicle) {
+    const first = wasInVehicle === null;
+    wasInVehicle = inVehicle;
+    if (prefs.get('autoSwitch', true) && current && (current.id === 'foot' || current.id === 'flight')) {
+      const want = inVehicle ? 'flight' : 'foot';
+      if (current.id !== want) { show(want); if (!first) toast(inVehicle ? 'At the controls: Flight' : 'On foot'); }
+    }
+  }
+  if (current && current.onFrame) current.onFrame(f);
+  drawTopSoon();
+}
+let topTimer = 0;
+function drawTopSoon() { if (!topTimer) topTimer = setTimeout(() => { topTimer = 0; drawTop(); }, 400); }
+
+// ---- start --------------------------------------------------------------------
+async function start() {
+  $('boot').hidden = false;
+  $('boot-text').textContent = 'Connecting to the helper…';
+  try {
+    state.info = await api('/api/info');
+  } catch (e) {
+    if (!state.token) return; // the pairing was refused: the PIN pad is showing
+    $('boot-text').textContent = e.message + ' Retrying…';
+    setTimeout(start, 2500);
+    return;
+  }
+  if (!wired) {
+    wired = true;
+    try { await initPads(); } catch (e) { console.error(e); }
+    initAlerts();
+    buildRail();
+    on('frame', onFrame);
+    on('status', (s) => { if (current && current.onStatus) current.onStatus(s); drawTop(); });
+    on('online', () => { drawTop(); if (current && current.onFrame) current.onFrame(state.frame); if (current && current.onStatus && state.status) current.onStatus(state.status); });
+    on('badge', (b) => ctx.setBadge(b.id, b.n));
+    $('top-link').onclick = () => show('settings', 'connection');
+    setInterval(drawClock, 15000);
+  }
+  $('boot').hidden = true;
+  $('app').hidden = false;
+  show(prefs.get('screen', 'foot'));
+  connectEvents();
+  drawTop(); drawClock();
+  if (prefs.get('awake', false)) document.addEventListener('pointerdown', () => setAwake(true), { once: true });
+}
+
+on('unpaired', () => {
+  state.token = '';
+  localStorage.removeItem('vc.token');
+  showPairing('This tablet is not paired any more. Enter the PIN again.');
+});
+window.addEventListener('error', (e) => console.error('error:', e.message));
+
+if (state.token) start();
+else showPairing();

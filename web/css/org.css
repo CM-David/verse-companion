@@ -1,0 +1,73 @@
+/* Org screens. They share the Social building blocks (so-*); these are the org-only parts. */
+.og-switch { display: flex; gap: 8px; margin-bottom: 12px; overflow-x: auto; scrollbar-width: none; }
+.og-switch::-webkit-scrollbar { display: none; }
+.og-sw { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 9px; min-height: 46px; max-width: 280px; padding: 0 14px 0 8px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-weight: 650; }
+.og-sw span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.og-sw.on { border-color: var(--accent); color: var(--text); background: rgba(53, 208, 192, .1); }
+.og-sw-find { padding-left: 14px; }
+.og-sw:active { transform: scale(.98); }
+
+.og-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); gap: var(--gap); align-items: start; }
+.og-cards > .empty, .og-cards > p { grid-column: 1 / -1; }
+.og-card { display: flex; align-items: flex-start; gap: 14px; text-align: left; width: 100%; }
+.og-card:active { filter: brightness(1.15); }
+.og-card .grow { display: grid; gap: 6px; }
+.og-card-name { font-size: 18px; font-weight: 700; }
+.og-clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: 14px; }
+.og-search { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.og-swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+.og-swatch { width: 46px; height: 46px; border-radius: 13px; border: 2px solid transparent; box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .25); }
+.og-swatch.on { border-color: var(--text); box-shadow: inset 0 0 0 3px var(--panel2); }
+.og-filter { max-width: 420px; }
+
+/* home */
+.og-next { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line2); background: var(--panel3); text-align: left; }
+.og-next:active { filter: brightness(1.15); }
+.og-post { padding: 12px 0; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+.og-post:first-of-type { border-top: 0; padding-top: 0; }
+.og-post-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 17px; font-weight: 700; }
+.og-post-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.og-post-foot .so-by { margin-right: auto; padding-left: 0; }
+
+/* members, ranks */
+.og-roles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.og-roles .field > span:empty { display: none; }
+.og-ranks { display: grid; gap: 10px; }
+.og-rank { display: grid; gap: 8px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); }
+.og-rank-top { display: grid; grid-template-columns: minmax(0, 1fr) 92px auto; gap: 8px; align-items: center; }
+.og-rank .so-choice { min-height: 40px; padding: 0 12px; font-size: 14px; }
+.og-rank .so-choice[disabled], .og-rank .input[disabled], .og-rank .icon-btn[disabled], .so-menu .btn[disabled] { opacity: .45; }
+
+/* operations */
+.og-ops { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: var(--gap); align-items: start; }
+.og-ops > .empty, .og-ops > .label { grid-column: 1 / -1; }
+.og-op { display: grid; gap: 10px; align-content: start; }
+.og-op.past { opacity: .72; }
+.og-past-label { margin-top: 6px; }
+.og-slots { display: grid; gap: 8px; }
+.og-slot { display: grid; grid-template-columns: minmax(0, 1fr) 92px auto; gap: 8px; align-items: center; }
+
+/* fleet */
+.og-fleet { display: grid; }
+.og-fleet-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(60px, 1fr) 44px minmax(0, 1.4fr); gap: 4px 14px; align-items: center; padding: 10px 2px; border-top: 1px solid var(--line); }
+.og-fleet-row:first-child { border-top: 0; }
+.og-fleet-name { font-weight: 650; }
+.og-fleet-bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .05); overflow: hidden; }
+.og-fleet-bar i { display: block; height: 100%; border-radius: 4px; background: #1fb3a4; }
+.og-fleet-n { text-align: right; }
+.og-fleet-own { font-size: 13px; }
+
+/* ledger */
+.og-balance { font-size: 40px; font-weight: 750; letter-spacing: .3px; }
+.og-balance small { font-size: 16px; font-weight: 500; color: var(--muted); }
+.og-sign { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line2); font-size: 20px; font-weight: 700; color: var(--muted); }
+.og-amount { white-space: nowrap; }
+.og-line .so-acts { flex-wrap: nowrap; }
+
+@media (orientation: portrait), (max-width: 860px) {
+  .og-search { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .og-search > .field:first-child { grid-column: 1 / -1; }
+  .og-search > .btn { grid-column: 1 / -1; }
+  .og-fleet-row { grid-template-columns: minmax(0, 1fr) 90px 44px; }
+  .og-fleet-own { grid-column: 1 / -1; }
+}
