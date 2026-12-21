@@ -15,6 +15,12 @@ import (
 	pb "versecompanion/internal/telemetrypb"
 )
 
+// Tests must not depend on whether Star Citizen is installed on this PC, so
+// they only look in the folders they make themselves.
+func init() {
+	systemGameDirs = func() []string { return nil }
+}
+
 func testConfig(t *testing.T) *Config {
 	t.Helper()
 	c := defaultConfig()

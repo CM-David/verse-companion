@@ -47,6 +47,37 @@ func cleanPass(s string) string {
 	return s
 }
 
+// systemGameDirs lists the places on this PC where the game is usually
+// installed. It is a variable so the tests can leave the real PC out.
+var systemGameDirs = defaultGameDirs
+
+func defaultGameDirs() []string {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	var dirs []string
+	for _, drive := range "CDEFGH" {
+		d := string(drive) + `:\`
+		dirs = append(dirs,
+			d+`Program Files\Roberts Space Industries\StarCitizen`,
+			d+`Roberts Space Industries\StarCitizen`,
+			d+`Games\Roberts Space Industries\StarCitizen`,
+			d+`Games\StarCitizen`,
+			d+`StarCitizen`)
+	}
+	if appdata := os.Getenv("APPDATA"); appdata != "" {
+		if b, err := os.ReadFile(filepath.Join(appdata, "rsilauncher", "logs", "log.log")); err == nil {
+			if len(b) > 4<<20 {
+				b = b[len(b)-4<<20:]
+			}
+			for _, m := range reLauncher.FindAllStringSubmatch(string(b), -1) {
+				dirs = append(dirs, m[1])
+			}
+		}
+	}
+	return dirs
+}
+
 // channelRoots lists folders that may hold a game channel (…\StarCitizen\LIVE).
 func channelRoots(gameDir, logPath string) []string {
 	var bases []string
@@ -59,25 +90,8 @@ func channelRoots(gameDir, logPath string) []string {
 	if logPath != "" {
 		add(filepath.Dir(logPath))
 	}
-	if runtime.GOOS == "windows" {
-		for _, drive := range "CDEFGH" {
-			d := string(drive) + `:\`
-			add(d + `Program Files\Roberts Space Industries\StarCitizen`)
-			add(d + `Roberts Space Industries\StarCitizen`)
-			add(d + `Games\Roberts Space Industries\StarCitizen`)
-			add(d + `Games\StarCitizen`)
-			add(d + `StarCitizen`)
-		}
-		if appdata := os.Getenv("APPDATA"); appdata != "" {
-			if b, err := os.ReadFile(filepath.Join(appdata, "rsilauncher", "logs", "log.log")); err == nil {
-				if len(b) > 4<<20 {
-					b = b[len(b)-4<<20:]
-				}
-				for _, m := range reLauncher.FindAllStringSubmatch(string(b), -1) {
-					add(m[1])
-				}
-			}
-		}
+	for _, p := range systemGameDirs() {
+		add(p)
 	}
 	seen := map[string]bool{}
 	var roots []string
