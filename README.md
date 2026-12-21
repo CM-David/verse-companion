@@ -132,7 +132,8 @@ All crafting blueprints in the game files.
 
 ### Social and Org
 
-Friends, parties with roles and a ready check, rescue and help beacons, a
+Switched off for now (see [Playing with other people](#playing-with-other-people-social-and-org)).
+When on: Friends, parties with roles and a ready check, rescue and help beacons, a
 group finder, and an organisation with ranks, announcements, an operations
 calendar, a shared fleet list and a ledger. See
 [Playing with other people](#playing-with-other-people-social-and-org).
@@ -165,6 +166,11 @@ drive calibrated and arrival, objective completed, CrimeStat up. Each can be
 switched off. Warnings only tell you things. They never press anything.
 
 ## Playing with other people (Social and Org)
+
+> **Switched off for now.** Social and Org are not in the current build: the two
+> screens are hidden, the hub does not start and its port is not opened, and
+> `-hub` refuses to run. The code is still there (`socialEnabled` in `main.go`),
+> and what follows describes how it works when it is switched back on.
 
 There is no central server and no account with anyone. Every helper carries
 its own small **hub** that holds friends, parties, beacons, the group finder

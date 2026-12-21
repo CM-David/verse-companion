@@ -28,6 +28,9 @@ USE IT WITH THE GAME
 
 PLAY WITH FRIENDS (Social and Org)
 
+  Switched off for now: this build has no Social or Org screen. What follows
+  is how it works when it is switched back on.
+
   - Open Social and choose a handle. Out of the box you are alone on your
     own hub: there is no central server.
   - To play together, one of you opens Social > Me and hub and switches on

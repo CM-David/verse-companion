@@ -7,13 +7,18 @@ import foot from './sections/foot.js';
 import flight from './sections/flight.js';
 import mining from './sections/mining.js';
 import blueprints from './sections/blueprints.js';
-import social from './sections/social.js';
-import org from './sections/org.js';
 import more from './sections/more.js';
 import settings from './sections/settings.js';
 
-const sections = [foot, flight, mining, blueprints, social, org, more, settings];
+// Social and Org are only loaded when the helper has them switched on.
+const sections = [foot, flight, mining, blueprints, more, settings];
 const byId = new Map(sections.map((s) => [s.id, s]));
+async function addSocial() {
+  const [social, org] = await Promise.all([import('./sections/social.js'), import('./sections/org.js')]);
+  sections.splice(sections.indexOf(more), 0, social.default, org.default);
+  byId.set(social.default.id, social.default);
+  byId.set(org.default.id, org.default);
+}
 const $ = (id) => document.getElementById(id);
 let current = null;
 let wasInVehicle = null;
@@ -149,6 +154,7 @@ async function start() {
   if (!wired) {
     wired = true;
     try { await initPads(); } catch (e) { console.error(e); }
+    if (state.info.social) { try { await addSocial(); } catch (e) { console.error(e); } }
     initAlerts();
     buildRail();
     on('frame', onFrame);

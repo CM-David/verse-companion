@@ -40,6 +40,12 @@ var knownActionsJSON []byte
 
 var version = "0.2.0" // a build may stamp another label with -ldflags "-X main.version=..."
 
+// socialEnabled switches the Social and Org screens and the hub behind them.
+// They are off for now: the hub does not start, its port is never opened, the
+// tablet app does not show the two screens, and "-hub" refuses to run. The
+// code and its tests stay, so setting this to true brings it all back.
+var socialEnabled = false
+
 type App struct {
 	cfg      *Config
 	live     *Live
@@ -142,6 +148,9 @@ func main() {
 	app.webDir = *webDir
 
 	if *hubOnly {
+		if !socialEnabled {
+			fatal("Social and Org are switched off in this build, so there is no hub to run.")
+		}
 		runHubOnly(ctx, app)
 		return
 	}
@@ -160,7 +169,9 @@ func main() {
 	go app.tel.Run(ctx)
 	go app.keepLogbook(ctx)
 	go app.runAutoRead(ctx)
-	app.startSharedHub(ctx)
+	if socialEnabled {
+		app.startSharedHub(ctx)
+	}
 
 	srv := &http.Server{Addr: fmt.Sprintf(":%d", cfg.Port), Handler: app.routes(), ReadHeaderTimeout: 10 * time.Second}
 	ln, err := net.Listen("tcp", srv.Addr)
@@ -303,7 +314,9 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/retry", a.auth(a.handleRetry))
 	mux.HandleFunc("GET /api/diagnostics", a.auth(a.handleDiag))
 	mux.HandleFunc("POST /api/unpair", a.auth(a.handleUnpair))
-	a.hubRoutes(mux)
+	if socialEnabled {
+		a.hubRoutes(mux)
+	}
 
 	sub, err := fs.Sub(webFS, "web")
 	if err != nil {
@@ -405,7 +418,7 @@ func (a *App) handleInfo(w http.ResponseWriter, r *http.Request) {
 	a.cfg.view(func(c *Config) { allowKeys = c.AllowKeys })
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "version": version, "demo": a.demo, "os": runtime.GOOS,
-		"canKeys": canSendKeys && allowKeys, "keysSupported": canSendKeys,
+		"canKeys": canSendKeys && allowKeys, "keysSupported": canSendKeys, "social": socialEnabled,
 	})
 }
 

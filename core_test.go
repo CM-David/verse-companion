@@ -19,6 +19,9 @@ import (
 // they only look in the folders they make themselves.
 func init() {
 	systemGameDirs = func() []string { return nil }
+	// Social and Org are switched off in the program for now. Their code is
+	// still tested, so that switching them back on is safe.
+	socialEnabled = true
 }
 
 func testConfig(t *testing.T) *Config {
