@@ -201,8 +201,13 @@ func (t *Telemetry) Run(ctx context.Context) {
 	}
 }
 
+// authCtx sets the passphrase header. It replaces any header already on ctx:
+// the game refuses a call that carries "authorization" twice.
 func authCtx(ctx context.Context, pass string) context.Context {
-	return metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+pass)
+	md, _ := metadata.FromOutgoingContext(ctx)
+	md = md.Copy()
+	md.Set("authorization", "Bearer "+pass)
+	return metadata.NewOutgoingContext(ctx, md)
 }
 
 // session runs one connection: it returns when the stream ends.

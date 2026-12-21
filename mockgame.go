@@ -85,10 +85,9 @@ func (m *mockGame) serve(ctx context.Context, addr string) (string, error) {
 
 func (m *mockGame) check(ctx context.Context) error {
 	md, _ := metadata.FromIncomingContext(ctx)
-	for _, v := range md.Get("authorization") {
-		if v == "Bearer "+m.pass {
-			return nil
-		}
+	// Like the game: exactly one header, or the call is refused.
+	if v := md.Get("authorization"); len(v) == 1 && v[0] == "Bearer "+m.pass {
+		return nil
 	}
 	return status.Error(codes.Unauthenticated, "wrong or missing passphrase")
 }
