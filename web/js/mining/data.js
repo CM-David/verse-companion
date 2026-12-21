@@ -64,6 +64,25 @@ export const REFINING = [
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
+// The mining ship the player is sitting in, from the live vehicle name, or
+// null. Used to pre-fill the Break screen; nothing is sent anywhere.
+export function miningShipOf(frame) {
+  const v = frame && frame.vehicle && frame.vehicle.state;
+  if (!v) return null;
+  const hay = norm(v.name) + ' ' + norm(v.className);
+  return SHIPS.find((s) => hay.includes(norm(s.name))) || null;
+}
+// The live location as names, outermost first ("Stanton System", …, "Aberdeen").
+export function placeNames(frame) {
+  const s = frame && frame.actor && frame.actor.state;
+  return ((s && s.location && s.location.hierarchy) || []).map((x) => x && x.displayName);
+}
+// Whether a signature-table entry is in a place's spawn tables.
+export function spawnsAt(place, entry) {
+  if (!place || !entry) return false;
+  return place.variants.some((v) => (v[entry.family] || []).some((r) => entry.members.includes(r.name)));
+}
+
 function index(raw) {
   const D = { raw, meta: raw.meta || {}, decay: raw.decayPerMass || 0.2, ores: raw.ores || [], lasers: raw.lasers || [], modules: raw.modules || [], gadgets: raw.gadgets || [] };
 

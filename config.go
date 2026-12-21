@@ -31,6 +31,8 @@ type Config struct {
 	LogPath          string `json:"logPath"`
 	AllowKeys        bool   `json:"allowKeys"`
 	RequireGameFocus bool   `json:"requireGameFocus"`
+	AutoRead         bool   `json:"autoRead"`                 // read the mining scan off the game's picture (Windows)
+	AutoReadWindow   string `json:"autoReadWindow,omitempty"` // developer option: another window title to read
 
 	// Social hub
 	HubURL         string                `json:"hubUrl"`                   // empty = the hub built into this helper

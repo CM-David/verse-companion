@@ -311,6 +311,51 @@ combination on the PC instead. This is off until you switch on **Key buttons**
 in Settings, it only presses keys while Star Citizen is the active window, and
 each tap presses the key once: there are no macros, sequences or repeats.
 
+### Optional: auto-read the mining scan
+
+The game's telemetry does not carry what a mining scan shows, so the Mining
+screens normally work from numbers you type. With **Auto-read the mining
+scan** switched on (Settings > Helper, Windows only, off to start with) the
+helper reads them off the game's own picture instead:
+
+- It takes a picture of the game window, in memory, and gives it to the text
+  reader built into Windows. The picture is never saved and never leaves the
+  PC. Only the numbers it finds go to your paired tablets.
+- It only looks while the game reports your seat in mining or scanning mode
+  and the game window is in front.
+- The scanner's own number (written like "21,350") fills in **Scan**. Mass,
+  resistance and instability from the RESULTS panel fill in **Break**. A rock
+  is passed on when its mass and its resistance were both read, the same way
+  twice in a row; the instability comes with it when it could be read.
+- Settings > Helper shows what it is doing, and the diagnostics page shows
+  the last text it saw (kept in memory only).
+
+This is experimental. Windows' text reader finds the panel's RESULTS title;
+the helper then reads the digits under it itself, by comparing them with
+digit shapes taken from screenshots: 9 panels of an Argo MOLE (pilot's seat
+and mining turrets) and 2 of a MISC Prospector, game 5.0 at 2560x1440. What
+that means:
+
+- A panel it cannot match comes back as nothing rather than as a guess. In
+  the tests, a panel read with shapes learnt only from the other panels comes
+  out right 6 times in 11, empty or without its instability the other 5, and
+  wrong in none.
+- It has read rocks correctly in the live game from a Prospector. Expect it
+  to take a few seconds, and to miss some rocks altogether.
+- Numbers drawn in red are not read (the game draws a high instability that
+  way), and neither is a panel over snow or other bright ground.
+- Other ships, other screen sizes and other game versions have not been
+  tried. Their panels will mostly read as nothing until screenshots of them
+  have been added (see `autoread_test.go`).
+- The tablet only uses a scanner number it can find in its game data, which
+  is older than game 5.0 and lacks some of the newer rocks.
+Always check the numbers against your own scan panel. To see what it makes of
+a screenshot of yours, run `VerseCompanion.exe -readimage <picture file>`.
+
+Reading the screen is not one of the interfaces Cloud Imperium designates for
+companion tools. Read the licence in `third_party/starcitizen-sdk` and decide
+for yourself before switching it on.
+
 ## If something does not work
 
 - **The iPad cannot open the address.** Both devices must be on the same
@@ -408,6 +453,9 @@ you should read it. In short, and as this tool applies it:
 - **Social and Org share only what you type or pick.** Your status, location,
   ship and anything else other people see is entered by you. Nothing there is
   filled in from the game's telemetry, and your handle is always typed by you.
+- **The screen is only read if you ask.** Auto-read is off unless you switch
+  it on, and is the one feature that goes beyond the game's own interface
+  (see [Optional: auto-read the mining scan](#optional-auto-read-the-mining-scan)).
 - **Game files are not changed.** The helper reads the telemetry passphrase
   from your profile and, optionally, `Game.log`. It writes nothing there.
 - The terms ask that people who build on the game's interfaces are 18 or over

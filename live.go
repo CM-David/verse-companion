@@ -97,6 +97,9 @@ type Live struct {
 
 	dataSeq  uint64
 	dataKeys []dataChange
+
+	scan    *ScanReading // the newest auto-read mining scan, if any
+	scanSeq uint64
 }
 
 type dataChange struct {
@@ -448,15 +451,16 @@ func (l *Live) frameBytes() ([]byte, uint64) {
 }
 
 type statusPayload struct {
-	Link    LinkStatus `json:"link"`
-	Session Session    `json:"session"`
-	Log     []LogEntry `json:"log"`
+	Link    LinkStatus   `json:"link"`
+	Session Session      `json:"session"`
+	Log     []LogEntry   `json:"log"`
+	Scan    *ScanReading `json:"scan,omitempty"`
 }
 
 func (l *Live) statusBytes() ([]byte, uint64) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	p := statusPayload{Link: l.link, Session: l.sess, Log: l.log}
+	p := statusPayload{Link: l.link, Session: l.sess, Log: l.log, Scan: l.scan}
 	if p.Log == nil {
 		p.Log = []LogEntry{}
 	}

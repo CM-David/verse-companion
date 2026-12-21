@@ -1,7 +1,7 @@
 // Break: can these lasers crack this rock? An estimate from the game data,
 // never a promise.
 import { h, clear, fmt, prefs, openSheet, formSheet, pickSheet, confirmSheet, toast, uid } from '../core.js';
-import { SHIPS } from './data.js';
+import { SHIPS, miningShipOf } from './data.js';
 import { laserStats, suggest, canBreak, COMFORT } from './model.js';
 import { numpad, typeKey, groupDigits, effectText, factorText, kg } from './ui.js';
 
@@ -40,6 +40,10 @@ export function createBreak(env) {
   let rock = Object.assign({ mass: '', res: '', inst: '' }, prefs.get('mn.rock', {}));
   let active = 'mass', fresh = true;
   let dirty = false, seq = 0, saveTimer = 0;
+  let flying = null;       // the mining ship the game says you are sitting in
+  let readSeq = Number(prefs.get('mn.rockRead', 0)) || 0; // the last auto-read this tablet used
+  let readAt = 0;          // when the rock on show was read from the game's picture
+  let kept = '';           // that ship's id, once the player chose to keep other lasers
 
   function persist() {
     const my = ++seq;
@@ -76,6 +80,7 @@ export function createBreak(env) {
   // ---- the rock -------------------------------------------------------------
   const fieldEls = {};
   const fieldsBox = h('div', { class: 'mn-fields' });
+  const readNote = h('p', { class: 'fine acc-t', hidden: true, dataset: { role: 'auto-read' } });
   for (const f of FIELDS) {
     const val = h('b');
     const btn = h('button', { type: 'button', class: 'mn-field', dataset: { field: f.id }, onclick: () => { active = f.id; fresh = true; drawFields(); } },
@@ -91,6 +96,8 @@ export function createBreak(env) {
       e.val.textContent = rock[f.id] ? groupDigits(rock[f.id]) : '–';
       e.val.className = rock[f.id] ? '' : 'dim';
     }
+    readNote.hidden = !readAt;
+    if (readAt) readNote.textContent = 'Read from the game’s screen at ' + fmt.clock(readAt) + '. Check it against your scan panel.';
   }
   function onKey(k) {
     const f = FIELDS.find((x) => x.id === active);
@@ -99,16 +106,17 @@ export function createBreak(env) {
     fresh = false;
     if (f.limit && Number(t) > f.limit) t = prev;
     rock[active] = t;
+    readAt = 0;
     prefs.set('mn.rock', rock);
     drawFields();
     drawResult();
   }
   const pad = numpad(onKey);
   const rockCard = h('div', { class: 'card mn-entry' },
-    h('div', { class: 'stack' }, h('h3', { style: { marginBottom: 0 }, text: 'The rock' }), fieldsBox,
+    h('div', { class: 'stack' }, h('h3', { style: { marginBottom: 0 }, text: 'The rock' }), fieldsBox, readNote,
       h('div', { class: 'row wrap' },
         h('button', { class: 'btn mn-sm ghost', type: 'button', text: 'Next field', onclick: () => { const i = FIELDS.findIndex((x) => x.id === active); active = FIELDS[(i + 1) % FIELDS.length].id; fresh = true; drawFields(); } }),
-        h('button', { class: 'btn mn-sm ghost', type: 'button', text: 'New rock', onclick: () => { rock = { mass: '', res: '', inst: '' }; active = 'mass'; fresh = true; prefs.set('mn.rock', rock); drawFields(); drawResult(); } }))),
+        h('button', { class: 'btn mn-sm ghost', type: 'button', text: 'New rock', onclick: () => { rock = { mass: '', res: '', inst: '' }; active = 'mass'; fresh = true; readAt = 0; prefs.set('mn.rock', rock); drawFields(); drawResult(); } }))),
     pad);
 
   // ---- the verdict ----------------------------------------------------------
@@ -282,8 +290,37 @@ export function createBreak(env) {
       slots, chips);
   }
 
+  // ---- the ship you are in ----------------------------------------------------
+  // The game says which ship you are flying, not which lasers are on it. So a
+  // loadout nobody touched follows the ship by itself; anything you set up is
+  // only changed when you tap.
+  function isStock() {
+    if (setup.gadget || setup.ships.length !== 1) return false;
+    const sh = setup.ships[0];
+    const p = SHIPS.find((x) => x.id === sh.preset);
+    if (!p || sh.lasers.length !== p.lasers.length) return false;
+    return sh.lasers.every((l, i) => l.on !== false && !(l.mods || []).some(Boolean) && (l.key === p.lasers[i].stock || !D.laserByKey.has(p.lasers[i].stock)));
+  }
+  function useStock(p) {
+    const fresh2 = stockShip(p.id);
+    setup.ships[0].preset = fresh2.preset; setup.ships[0].lasers = fresh2.lasers;
+  }
+  function flyingCard() {
+    if (!flying || kept === flying.id || setup.ships[0].preset === flying.id) return null;
+    const full = flying.maker + ' ' + flying.name;
+    const mine = (env.doc.get().loadouts || []).filter((lo) => lo && lo.setup && Array.isArray(lo.setup.ships) && lo.setup.ships[0] && lo.setup.ships[0].preset === flying.id).slice(-3);
+    return h('div', { class: 'card stack', dataset: { role: 'flying' } },
+      h('div', { class: 'note', text: `You are flying ${an(full)}, and these lasers are set up for ${an(shipName(setup.ships[0]))}.` }),
+      h('div', { class: 'row wrap' },
+        mine.map((lo) => h('button', { class: 'btn mn-sm primary', type: 'button', text: `Use “${lo.name}”`, onclick: () => { setup = cleanSetup(clone(lo.setup)); for (const sh of setup.ships) sh.id = uid(); changed(); toast(`Loaded “${lo.name}”`, 'ok'); } })),
+        h('button', { class: 'btn mn-sm' + (mine.length ? '' : ' primary'), type: 'button', dataset: { role: 'use-stock' }, text: `Use the ${flying.name}’s own lasers`, onclick: () => { useStock(flying); changed(); } }),
+        h('button', { class: 'btn mn-sm ghost', type: 'button', text: 'Keep these', onclick: () => { kept = flying.id; drawSetup(); } })));
+  }
+
   function drawSetup() {
     clear(setupBox);
+    const fly = flyingCard();
+    if (fly) setupBox.append(fly);
     const gadget = setup.gadget ? D.gadgetByKey.get(setup.gadget) : null;
     setup.ships.forEach((sh, si) => {
       const card = h('div', { class: 'card stack mn-ship', dataset: { ship: String(si) } },
@@ -297,6 +334,7 @@ export function createBreak(env) {
               changed();
             } }),
             setup.ships.length > 1 ? h('button', { class: 'btn mn-sm ghost', type: 'button', text: 'Remove', onclick: () => { setup.ships.splice(si, 1); changed(); } }) : null)));
+      if (si === 0 && flying && sh.preset === flying.id) card.append(h('p', { class: 'fine', dataset: { role: 'flying-match' }, text: 'This is the ship you are flying. Check the laser and modules match what is fitted.' }));
       sh.lasers.forEach((l, i) => card.append(laserRow(sh, l, i)));
       if (sh.preset === 'custom' && sh.lasers.length < 6) {
         card.append(h('div', null, h('button', { class: 'btn mn-sm ghost', type: 'button', text: '+ Add a laser', onclick: async () => {
@@ -374,6 +412,32 @@ export function createBreak(env) {
 
   return {
     el,
+    // An auto-read scan (Settings > Helper) fills the rock in, once.
+    onStatus(s) {
+      const r = s && s.scan;
+      if (!r || !r.at || r.at === readSeq) return;
+      readSeq = r.at;
+      prefs.set('mn.rockRead', readSeq);
+      if (!(r.mass > 0)) return;
+      const whole = (v, max) => (v === undefined || v === null ? '' : String(Math.min(max, Math.round(v))));
+      rock = { mass: whole(r.mass, 9999999), res: whole(r.res, 100), inst: whole(r.inst, 99999) };
+      readAt = Date.now();
+      active = 'mass'; fresh = true;
+      prefs.set('mn.rock', rock);
+      drawFields();
+      drawResult();
+    },
+    // The live vehicle name only picks which ship's lasers are shown.
+    onFrame(f) {
+      const ship = miningShipOf(f);
+      if ((ship && ship.id) === (flying && flying.id)) return;
+      flying = ship;
+      if (ship && setup.ships[0].preset !== ship.id && isStock()) {
+        useStock(ship);
+        changed();
+        toast(`Lasers set for the ${ship.name} you are flying`, 'ok');
+      } else drawSetup();
+    },
     onDoc(doc) {
       if (dirty) return;
       const next = cleanSetup(doc.setup);

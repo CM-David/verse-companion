@@ -1,6 +1,6 @@
 // Scan: type the number the scanner shows and see what the deposit is.
 import { h, clear, fmt, prefs } from '../core.js';
-import { FAMILY, FAMILY_ORDER } from './data.js';
+import { FAMILY, FAMILY_ORDER, placeNames, spawnsAt } from './data.js';
 import { decodeSignature } from './model.js';
 import { numpad, typeKey, groupDigits, tierChip, tierDot, familyChip } from './ui.js';
 
@@ -26,16 +26,25 @@ export function createScan(env) {
   const { D } = env;
   let text = String(prefs.get('mn.scan', '') || '');
 
+  let near = null;         // the place the game says you are at, if it has spawn tables
+  let readSeq = Number(prefs.get('mn.scanRead', 0)) || 0; // the last auto-read this tablet used
+  let readAt = 0;          // when the number on show was read from the game's picture
+  let lastNames = null;
+
   const display = h('div', { class: 'mn-display' });
   const results = h('div', { class: 'stack' });
+  const hereBox = h('div', { hidden: true });
+  const readNote = h('p', { class: 'fine acc-t', hidden: true, dataset: { role: 'auto-read' } });
+  const sigLabel = (e) => (e.family === 'ship' ? e.name : e.family === 'vehicle' || e.family === 'hand' ? e.members.join(', ') : e.family === 'salvage' ? e.name.replace(/, or loose wreckage$/, ' / wreckage') : 'Plants, cave finds');
   const pad = numpad(onKey);
 
   function onKey(k) {
     text = typeKey(text, k, { max: 7 });
     prefs.set('mn.scan', text);
+    readAt = 0;
     draw();
   }
-  function setValue(v) { text = String(v); prefs.set('mn.scan', text); draw(); }
+  function setValue(v, at) { text = String(v); prefs.set('mn.scan', text); readAt = at || 0; draw(); }
   // Scrolls back up to the answer, whichever box does the scrolling.
   function reveal() { for (let n = results.parentElement; n && n !== document.body; n = n.parentElement) if (n.scrollTop) n.scrollTop = 0; }
 
@@ -46,7 +55,9 @@ export function createScan(env) {
       h('div', { class: 'grow' },
         h('div', { class: 'mid', text: e.name }),
         h('div', { class: 'muted', text: `${fmt.int(e.sig)} each` + (m.count > 1 ? ` · ${m.count} × ${fmt.int(e.sig)} = ${fmt.int(value)}` : '') })),
-      h('div', { class: 'chips' }, tierChip(e.tier), familyChip(e.family)));
+      h('div', { class: 'chips' },
+        near ? h('span', { class: 'chip ' + (m.here ? 'ok' : 'off'), dataset: { here: m.here ? '1' : '0' }, text: m.here ? 'Found here' : 'Not listed here' }) : null,
+        tierChip(e.tier), familyChip(e.family)));
     const card = h('div', { class: 'card flat stack mn-match' }, head);
     if (e.family === 'ship') {
       const t = e.type;
@@ -70,6 +81,8 @@ export function createScan(env) {
 
   function draw() {
     clear(display).append(h('span', { class: text ? '' : 'dim', text: text ? groupDigits(text) : '0' }));
+    readNote.hidden = !readAt;
+    if (readAt) readNote.textContent = 'Read from the game’s screen at ' + fmt.clock(readAt) + '. Check it against your scanner.';
     clear(results);
     const value = Number(text) || 0;
     if (!value) {
@@ -81,8 +94,12 @@ export function createScan(env) {
     }
     const r = decodeSignature(value, D.sigTable);
     if (r.exact.length) {
-      results.append(h('div', { class: 'label', text: r.exact.length === 1 ? 'This is' : `${r.exact.length} things fit this number, fewest first` }));
-      for (const m of r.exact) results.append(matchCard(m, value));
+      // What spawns where you are goes first; the order is otherwise kept.
+      const list = r.exact.map((m) => ({ ...m, here: spawnsAt(near, m.entry) }));
+      const anyHere = list.some((m) => m.here);
+      if (anyHere) list.sort((a, b) => Number(b.here) - Number(a.here));
+      results.append(h('div', { class: 'label', text: list.length === 1 ? 'This is' : anyHere ? `${list.length} things fit this number. What is found at ${near.name} comes first` : `${list.length} things fit this number, fewest first` }));
+      for (const m of list) results.append(matchCard(m, value));
       return;
     }
     const box = h('div', { class: 'card stack' }, h('h3', { text: 'No match' }),
@@ -102,31 +119,72 @@ export function createScan(env) {
     results.append(box);
   }
 
+  const sigButton = (e) => h('button', { type: 'button', class: 'mn-sig', title: e.name, onclick: () => { setValue(e.sig); reveal(); } },
+    e.family === 'ship' ? tierDot(e.tier) : null, h('b', { text: fmt.int(e.sig) }), h('span', { class: 'ell', text: sigLabel(e) }));
+
+  // The signatures of what spawns where you are, from the live location.
+  function drawHere() {
+    clear(hereBox);
+    hereBox.hidden = !near;
+    if (!near) return;
+    const card = h('div', { class: 'card stack', dataset: { role: 'here' } },
+      h('div', { class: 'row wrap' }, h('h3', { class: 'grow', style: { marginBottom: 0 }, text: 'At ' + near.name }),
+        h('div', { class: 'chips' }, h('span', { class: 'chip acc', text: 'You are here' }))));
+    let any = false;
+    for (const fam of FAMILY_ORDER) {
+      const entries = D.sigTable.filter((e) => e.family === fam && spawnsAt(near, e));
+      if (!entries.length) continue;
+      any = true;
+      card.append(h('div', { class: 'label', text: FAMILY[fam].plural }), h('div', { class: 'mn-sigs' }, entries.map(sigButton)));
+    }
+    if (!any) card.append(h('p', { class: 'muted', text: 'The game data lists nothing to mine here.' }));
+    card.append(h('div', { class: 'row between wrap' },
+      h('span', { class: 'fine', text: 'Your location comes from the game. What spawns here comes from the game data, so treat it as a guide.' }),
+      h('button', { class: 'btn mn-sm ghost', type: 'button', text: 'How much of each', onclick: () => env.go('where', { place: near.id }) })));
+    hereBox.append(card);
+  }
+
   // The always-visible table of base signatures.
   const ref = h('div', { class: 'card stack' }, h('h3', { text: 'Base signatures' }));
   for (const fam of FAMILY_ORDER) {
     const entries = D.sigTable.filter((e) => e.family === fam);
     if (!entries.length) continue;
-    const grid = h('div', { class: 'mn-sigs' });
-    for (const e of entries) {
-      const label = fam === 'ship' ? e.name : fam === 'vehicle' || fam === 'hand' ? e.members.join(', ') : fam === 'salvage' ? e.name.replace(/, or loose wreckage$/, ' / wreckage') : 'Plants, cave finds';
-      grid.append(h('button', { type: 'button', class: 'mn-sig', title: e.name, onclick: () => { setValue(e.sig); reveal(); } },
-        fam === 'ship' ? tierDot(e.tier) : null, h('b', { text: fmt.int(e.sig) }), h('span', { class: 'ell', text: label })));
-    }
-    ref.append(h('div', { class: 'label', text: FAMILY[fam].plural }), grid);
+    ref.append(h('div', { class: 'label', text: FAMILY[fam].plural }), h('div', { class: 'mn-sigs' }, entries.map(sigButton)));
   }
   ref.append(h('p', { class: 'fine', text: `From game data ${D.meta.patch || ''}. Tap a number to see what is inside.` }));
 
   const entry = h('div', { class: 'card mn-entry' },
     h('div', { class: 'stack' }, h('h3', { style: { marginBottom: 0 }, text: 'Scan signature' }), display,
-      h('p', { class: 'fine', text: 'Type the number from your scanner.' })),
+      h('p', { class: 'fine', text: 'Type the number from your scanner.' }), readNote),
     pad);
-  const el = h('div', { class: 'mn-split' }, h('div', { class: 'stack' }, entry), h('div', { class: 'stack' }, results, ref));
+  const el = h('div', { class: 'mn-split' }, h('div', { class: 'stack' }, entry), h('div', { class: 'stack' }, results, hereBox, ref));
   draw();
 
   return {
     el,
     show(arg) { if (arg && arg.value) { setValue(arg.value); reveal(); } },
+    // An auto-read scan (Settings > Helper) fills the number in, once. Of the
+    // numbers seen next to "RS", the first that is a real signature is used.
+    onStatus(s) {
+      const r = s && s.scan;
+      if (!r || !r.at || r.at === readSeq) return;
+      const sig = (r.sigs || []).find((n) => decodeSignature(n, D.sigTable).exact.length);
+      readSeq = r.at;
+      prefs.set('mn.scanRead', readSeq);
+      if (sig && String(sig) !== text) { setValue(sig, Date.now()); reveal(); }
+    },
+    // The live location only sorts and labels what is shown here.
+    onFrame(f) {
+      const names = placeNames(f);
+      const key = names.join('|');
+      if (key === lastNames) return;
+      lastNames = key;
+      const hit = names.length ? D.findPlace(names) : null;
+      if (hit === near) return;
+      near = hit;
+      drawHere();
+      draw();
+    },
     key(e) {
       if (/^\d$/.test(e.key)) onKey(e.key);
       else if (e.key === 'Backspace') onKey('back');

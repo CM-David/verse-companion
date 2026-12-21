@@ -14,6 +14,7 @@ export function createWhere(env) {
   let variant = 0;
   let near = null;
   let lastNames = null;
+  let followed = '';       // the place last opened because the player was there
 
   const listEl = h('div', { class: 'list mn-list' });
   const detail = h('div', { class: 'stack' });
@@ -130,9 +131,12 @@ export function createWhere(env) {
       lastNames = key;
       const hit = names.length ? D.findPlace(names) : null;
       if (hit === near) return;
+      // Follow the player from place to place, unless they picked another
+      // place to read about.
+      const follow = first || st.place === followed;
       near = hit;
       drawNear();
-      if (near && first) { first = false; select(near, true); } else { drawList(); drawDetail(); }
+      if (near && follow) { first = false; select(near, true); followed = st.place; } else { drawList(); drawDetail(); }
     },
   };
 }

@@ -41,14 +41,15 @@ var knownActionsJSON []byte
 var version = "0.2.0" // a build may stamp another label with -ldflags "-X main.version=..."
 
 type App struct {
-	cfg     *Config
-	live    *Live
-	tel     *Telemetry
-	store   *Store
-	hub     *Hub
-	demo    bool
-	started time.Time
-	dataDir string
+	cfg      *Config
+	live     *Live
+	tel      *Telemetry
+	store    *Store
+	hub      *Hub
+	autoRead *autoReader
+	demo     bool
+	started  time.Time
+	dataDir  string
 
 	pairMu     sync.Mutex
 	pairFails  int
@@ -67,7 +68,47 @@ func main() {
 	mockPass := flag.String("mockpass", "demo-passphrase", "developer option: passphrase for -mockgame")
 	hubOnly := flag.Bool("hub", false, "only run the social hub (for hosting it on a server)")
 	webDir := flag.String("web", "", "developer option: serve the app's files from this folder instead of the built-in copy")
+	readImage := flag.String("readimage", "", "developer option: print what auto-read makes of a screenshot file, then exit")
 	flag.Parse()
+
+	if *readImage != "" {
+		abs, _ := filepath.Abs(*readImage)
+		page, err := readImageFile(abs)
+		if err != nil {
+			fmt.Println("Could not read the picture:", err)
+			os.Exit(1)
+		}
+		fmt.Println("--- text found ---")
+		fmt.Println(page.describe())
+		if out := os.Getenv("VC_INK_OUT"); out != "" && page.Ink != nil {
+			if err := saveInk(page.Ink, out); err != nil {
+				fmt.Println("Could not save the ink picture:", err)
+			}
+		}
+		if spec := os.Getenv("VC_GLYPH_LABELS"); spec != "" && page.Ink != nil {
+			labels := map[int]string{}
+			for _, part := range strings.Split(spec, ";") {
+				if k, v, ok := strings.Cut(part, "="); ok {
+					var n int
+					fmt.Sscan(k, &n)
+					labels[n] = v
+				}
+			}
+			fmt.Print(page.Ink.glyphSamples(labels))
+		}
+		if os.Getenv("VC_GLYPHS") != "" && page.Ink != nil {
+			fmt.Println("--- characters ---")
+			fmt.Print(page.Ink.glyphDump())
+		}
+		fmt.Println("--- scan numbers ---")
+		if r, ok := readingOf(page); ok {
+			b, _ := json.Marshal(r)
+			fmt.Println(string(b))
+		} else {
+			fmt.Println("none")
+		}
+		return
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -96,7 +137,7 @@ func main() {
 	}
 
 	dataDir := filepath.Join(filepath.Dir(path), "data")
-	app := &App{cfg: cfg, live: newLive(), store: newStore(dataDir), demo: *demo, started: time.Now(), dataDir: dataDir, gzCache: map[string][]byte{}}
+	app := &App{cfg: cfg, live: newLive(), store: newStore(dataDir), demo: *demo, started: time.Now(), dataDir: dataDir, gzCache: map[string][]byte{}, autoRead: &autoReader{}}
 	app.hub = newHub(filepath.Join(dataDir, "hub"))
 	app.webDir = *webDir
 
@@ -118,6 +159,7 @@ func main() {
 	}
 	go app.tel.Run(ctx)
 	go app.keepLogbook(ctx)
+	go app.runAutoRead(ctx)
 	app.startSharedHub(ctx)
 
 	srv := &http.Server{Addr: fmt.Sprintf(":%d", cfg.Port), Handler: app.routes(), ReadHeaderTimeout: 10 * time.Second}
@@ -613,12 +655,16 @@ func (a *App) settingsView() map[string]any {
 		out["logPath"] = c.LogPath
 		out["allowKeys"] = c.AllowKeys
 		out["requireGameFocus"] = c.RequireGameFocus
+		out["autoRead"] = c.AutoRead
 		out["hubUrl"] = c.HubURL
 		out["hubHost"] = c.HubHost
 		out["hubPort"] = c.HubPort
 		out["port"] = c.Port
 	})
 	out["keysSupported"] = canSendKeys
+	ar := a.autoRead.copy()
+	out["autoReadSupported"] = autoReadSupported
+	out["autoReadState"] = ar.State
 	return out
 }
 
@@ -636,6 +682,7 @@ func (a *App) handleSettingsPut(w http.ResponseWriter, r *http.Request) {
 		LogPath          *string `json:"logPath"`
 		AllowKeys        *bool   `json:"allowKeys"`
 		RequireGameFocus *bool   `json:"requireGameFocus"`
+		AutoRead         *bool   `json:"autoRead"`
 	}
 	if !readJSON(w, r, &req, 16<<10) {
 		return
@@ -679,6 +726,9 @@ func (a *App) handleSettingsPut(w http.ResponseWriter, r *http.Request) {
 		if req.RequireGameFocus != nil {
 			c.RequireGameFocus = *req.RequireGameFocus
 		}
+		if req.AutoRead != nil {
+			c.AutoRead = *req.AutoRead && autoReadSupported
+		}
 	})
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "Could not save settings: "+err.Error())
@@ -710,7 +760,7 @@ func (a *App) handleDiag(w http.ResponseWriter, r *http.Request) {
 		"ok": true, "version": version, "os": runtime.GOOS + "/" + runtime.GOARCH, "demo": a.demo,
 		"started": a.started.UnixMilli(), "addresses": lanAddresses(), "port": port, "paired": tokens, "pushHz": hz,
 		"link": a.live.linkCopy(), "telemetry": a.tel.Diag(), "gameLog": found, "configPath": a.cfg.path, "dataDir": a.dataDir,
-		"hub": a.hubDiag(),
+		"hub": a.hubDiag(), "autoRead": a.autoRead.copy(),
 	})
 }
 
