@@ -10,6 +10,7 @@ import { createWhere } from '../mining/where.js';
 import { createTargets, addTarget, TARGETS_KEY, TARGETS_EMPTY } from '../mining/targets.js';
 import { createHaul } from '../mining/haul.js';
 import { createRefinery, startRefineryWatch } from '../mining/refinery.js';
+import { createPadPanel } from '../pads.js';
 
 // Each part is built the first time its tab is opened. A part returns
 // { el, fill?, show?(arg), hide?(), onFrame?(f), onStatus?(s), onDoc?(doc), key?(event) }.
@@ -35,6 +36,8 @@ const KIT_EMPTY = { v: 1 };
 const cleanKit = (v) => ({ ...(v && typeof v === 'object' && !Array.isArray(v) ? v : {}), v: 1 });
 
 let ctx = null, nav = null, body = null;
+let controls = null, pads = null;                  // the mining and scanning buttons, and the box they sit in
+let controlsOpen = !!prefs.get('mn.controls', false);
 let tab = prefs.get('mn.tab', 'scan');
 if (!TAB.has(tab)) tab = 'scan';
 const built = {};        // tab id -> { el, part, shown }
@@ -73,9 +76,20 @@ function call(part, hook, arg) {
 function drawNav() {
   if (!nav) return;
   const label = (t) => (t.id === 'targets' && openTargets ? `Targets (${openTargets})` : t.id === 'refinery' && readyJobs ? `Refinery (${readyJobs} ready)` : t.label);
-  clear(nav).append(subnav(TABS.map((t) => ({ id: t.id, label: label(t) })), tab, (id) => setTab(id, undefined, true)));
+  const bar = subnav(TABS.map((t) => ({ id: t.id, label: label(t) })), tab, (id) => setTab(id, undefined, true));
+  // Opens the ship's mining and scanning buttons above whichever tab is showing.
+  bar.append(h('button', { type: 'button', class: 'mn-ctl' + (controlsOpen ? ' open' : ''), dataset: { role: 'controls' }, 'aria-pressed': String(controlsOpen), text: controlsOpen ? 'Controls ▴' : 'Controls ▾', onclick: toggleControls }));
+  clear(nav).append(bar);
   const cur = nav.querySelector('button.on');
   if (cur && visible) cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+function toggleControls() {
+  controlsOpen = !controlsOpen;
+  prefs.set('mn.controls', controlsOpen);
+  if (controls) controls.hidden = !controlsOpen;
+  if (controlsOpen && pads) pads.onFrame(state.frame);
+  drawNav();
 }
 
 function build(id) {
@@ -118,7 +132,7 @@ function setTab(id, arg, fromNav) {
   const prev = tab;
   tab = id;
   prefs.set('mn.tab', id);
-  if (!fromNav) drawNav();
+  drawNav(); // always: the tab row redraws itself on a tap and would lose the Controls button
   if (!ready) { pending = { tab: id, arg }; return; }
   if (prev !== id) leave(prev);
   enter(id, arg);
@@ -192,7 +206,9 @@ export default {
     root.classList.add('fill', 'mn-root');
     nav = h('div', { class: 'mn-nav' });
     body = h('div', { class: 'mn-body' });
-    root.append(nav, body);
+    pads = createPadPanel('mining');
+    controls = h('div', { class: 'mn-controls', hidden: !controlsOpen }, pads.el);
+    root.append(nav, controls, body);
     drawNav();
     document.addEventListener('keydown', onKey);
     start();
@@ -210,6 +226,10 @@ export default {
     if (b && b.shown) { b.shown = false; call(b.part, 'hide'); }
   },
   // Live data only goes to the tab that is open.
-  onFrame(f) { const b = built[tab]; if (b && b.shown) call(b.part, 'onFrame', f); },
+  onFrame(f) {
+    if (pads && controlsOpen) pads.onFrame(f);
+    const b = built[tab];
+    if (b && b.shown) call(b.part, 'onFrame', f);
+  },
   onStatus(s) { const b = built[tab]; if (b && b.shown) call(b.part, 'onStatus', s); },
 };

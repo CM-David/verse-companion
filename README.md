@@ -112,6 +112,12 @@ not offer weapon fire, countermeasures or target locking, so neither does this.
 - **Refinery**: timers for refinery jobs, with a reminder on any screen when
   one finishes.
 
+The **Controls** button at the end of the tab row opens the ship's scanning
+and mining buttons above whichever tab is showing (scan, ping, scan focus,
+laser type, the mining modules, and a few ship basics), so you do not have to
+go back to Flight for them. They are pads like the ones on Flight: the pad for
+the seat's mode opens by itself, and ✎ rearranges them.
+
 ### Blueprints
 
 All crafting blueprints in the game files.

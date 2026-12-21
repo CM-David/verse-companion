@@ -1,5 +1,5 @@
-// Button pads: the tabbed grid of big buttons on the Flight and On Foot
-// screens, plus the editor for arranging them.
+// Button pads: the tabbed grid of big buttons on the Flight, On Foot and
+// Mining screens, plus the editor for arranging them.
 import { h, clear, api, saved, toast, openSheet, formSheet, pickSheet, confirmSheet, uid, state, prefs, setClass, setText, en } from './core.js';
 import { loadCatalogue, catalogue, defaultPads, labelFor, groupFor, mirror } from './actions.js';
 
@@ -13,6 +13,8 @@ export async function initPads() {
   await loadCatalogue();
   saved.watch('pads', null, (v) => {
     doc = v && v.v === 1 && Array.isArray(v.flight) && Array.isArray(v.foot) ? v : defaultPads(catalogue());
+    // Pads saved before the Mining screen had its own get the standard ones.
+    if (!Array.isArray(doc.mining) || !doc.mining.length) doc.mining = defaultPads(catalogue()).mining.map((p) => ({ ...p, id: 'm' + p.id, buttons: p.buttons.map((b) => ({ ...b, id: 'm' + b.id })) }));
     panels.forEach((p) => p.redraw());
   });
 }
@@ -136,7 +138,7 @@ export function createPadPanel(ctx) {
 
   function onFrame(frame) {
     paint(frame);
-    if (ctx !== 'flight' || editing || !doc || !prefs.get('autoPad', true)) return;
+    if ((ctx !== 'flight' && ctx !== 'mining') || editing || !doc || !prefs.get('autoPad', true)) return;
     const mode = en(frame && frame.actor && frame.actor.state && frame.actor.state.operatorMode, 'ACTOR_OPERATOR_MODE_');
     if (mode === lastMode) return;
     lastMode = mode;
@@ -215,7 +217,7 @@ export function createPadPanel(ctx) {
   }
   async function editPad(p) {
     const fields = [{ key: 'name', label: 'Name', value: p.name, required: true, max: 18 }];
-    if (ctx === 'flight') fields.push({ key: 'auto', label: 'Open by itself when the seat mode is', type: 'select', value: (p.auto || [])[0] || '', options: [{ value: '', label: 'Never' }, ...AUTO_MODES.map((m) => ({ value: m, label: m.replace(/_/g, ' ').toLowerCase() }))] });
+    if (ctx === 'flight' || ctx === 'mining') fields.push({ key: 'auto', label: 'Open by itself when the seat mode is', type: 'select', value: (p.auto || [])[0] || '', options: [{ value: '', label: 'Never' }, ...AUTO_MODES.map((m) => ({ value: m, label: m.replace(/_/g, ' ').toLowerCase() }))] });
     const v = await formSheet({ title: 'Pad', fields, extraActions: [{ id: 'left', label: '◀ Move' }, { id: 'right', label: 'Move ▶' }, { id: 'delete', label: 'Delete pad', kind: 'danger' }] });
     if (!v) return;
     const list = doc[ctx], i = list.indexOf(p);
@@ -229,12 +231,12 @@ export function createPadPanel(ctx) {
       list.splice(i, 1); list.splice(j, 0, p);
     } else {
       p.name = v.name;
-      if (ctx === 'flight') p.auto = v.auto ? [v.auto] : [];
+      if (ctx === 'flight' || ctx === 'mining') p.auto = v.auto ? [v.auto] : [];
     }
     await save();
   }
   async function resetAll() {
-    if (!(await confirmSheet('Reset pads', 'Put every pad on both screens back to how it started? Your own changes will be lost.', 'Reset', true))) return;
+    if (!(await confirmSheet('Reset pads', 'Put every pad on every screen back to how it started? Your own changes will be lost.', 'Reset', true))) return;
     doc = defaultPads(catalogue());
     current = '';
     await save();

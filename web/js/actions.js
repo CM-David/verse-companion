@@ -167,7 +167,16 @@ export function defaultPads(c) {
     { name: 'Voice', buttons: [...pick([B('foip_pushtotalk', { holdMs: 3000 }), B('foip_pushtotalk_proximity', { holdMs: 3000 }), 'foip_cyclechannel',
       'headtrack_enabled', 'headtrack_recenter_device', 'hmd_recenter'])] },
   ];
+  // The Mining screen's own controls: what you reach for while scanning and
+  // cracking, without going back to Flight.
+  const mining = [
+    { name: 'Scan', auto: ['SCANNING'], buttons: pick(['v_set_scan_mode', B('v_scanning_trigger_scan', { holdMs: 1000 }), B('v_invoke_ping', { holdMs: 1000 }),
+      'v_inc_scan_focus_level', 'v_dec_scan_focus_level', 'v_set_mining_mode']) },
+    { name: 'Mining', auto: ['MINING'], buttons: pick(['v_set_mining_mode', 'v_toggle_mining_laser_type', 'v_mining_use_consumable1', 'v_mining_use_consumable2',
+      'v_mining_use_consumable3', 'v_mining_use_permanent_modifier', 'v_set_scan_mode', 'v_jettison_volatile_cargo']) },
+    { name: 'Ship', buttons: pick(['v_set_flight_mode', 'v_flightready', 'v_toggle_landing_system', 'v_lights', 'v_power_toggle', 'v_ifcs_vector_decoupling_toggle']) },
+  ];
   let n = 0;
   const finish = (pads) => pads.filter((p) => p.buttons.length).map((p) => ({ id: 'p' + (++n), name: p.name, auto: p.auto || [], buttons: p.buttons.map((b) => ({ id: 'b' + (++n), ...b })) }));
-  return { v: 1, flight: finish(flight), foot: finish(foot) };
+  return { v: 1, flight: finish(flight), foot: finish(foot), mining: finish(mining) };
 }
