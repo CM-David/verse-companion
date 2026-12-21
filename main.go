@@ -126,6 +126,11 @@ func main() {
 		fatal("Could not open port %d: %v\n\n  Is the helper already running? If another program uses that port,\n  change \"port\" in %s.", cfg.Port, err, path)
 	}
 	app.banner(firstRun, path)
+	trayDone := make(chan struct{})
+	go func() {
+		runTray(ctx, app, stop)
+		close(trayDone)
+	}()
 	go func() {
 		<-ctx.Done()
 		app.saveLogbook()
@@ -137,6 +142,10 @@ func main() {
 		fatal("The helper stopped: %v", err)
 	}
 	app.hub.Close() // saves the built-in social hub
+	select {        // give the tray icon a moment to take itself away
+	case <-trayDone:
+	case <-time.After(time.Second):
+	}
 }
 
 // lanAddresses lists this PC's IPv4 addresses, the most likely one first. A

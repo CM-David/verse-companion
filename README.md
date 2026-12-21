@@ -33,6 +33,10 @@ with a current browser works too.
    address such as `http://192.168.1.20:8765` and a 6-digit pairing PIN. (A PC
    with a VPN or virtual machines has several addresses: the helper lists the
    most likely one first and the others below it.)
+   - While it runs, a Verse Companion icon sits in the Windows notification
+     area (bottom right; it may be behind the **^** arrow). Click it to see
+     whether the game is connected, copy the address or the PIN, open the app
+     on the PC, or quit.
    - Windows SmartScreen may say the program is unrecognised, because it is not
      signed. Choose **More info**, then **Run anyway**.
    - Windows Firewall asks whether to allow it. Allow it on **Private
