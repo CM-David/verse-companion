@@ -2,6 +2,9 @@
 // Figures come from the bundled game data (standard loadout).
 import { h, clear, api, saved, fmt, openSheet, toast, prefs } from '../core.js';
 import { addTimer } from './timers.js';
+import { shopsBar, offersBlock, cheapest } from './shops.js';
+
+let shopBar = null; // made once: the list is redrawn on every filter tap
 
 let data = null, root = null, listEl = null, countEl = null, ctxRef = null;
 let hangar = { v: 1, ships: [] };
@@ -72,11 +75,13 @@ function openShip(s) {
       group('Weapons', [['Pilot guns, damage/s', n(s.dps)], ['Turrets, damage/s', n(s.tdps)], ['Missiles', s.msl || null], ['Crewed turrets', s.tur || null]],
         s.guns ? h('p', { class: 'muted', style: { fontSize: '13.5px', marginTop: '6px' }, text: s.guns.map(([name, c]) => `${c}× ${name}`).join(', ') }) : null),
       group('Work gear', [['Mining lasers', s.mine ? s.mine.length : null], ['Salvage heads', s.salv || null]]),
-      group('Insurance claim', s.claim ? [['Standard wait', s.claim[0] + ' min'], ['Expedited wait', s.claim[1] + ' min'], ['Expedite fee', n(s.claim[2], 'aUEC')]] : [])),
+      group('Insurance claim', s.claim ? [['Standard wait', s.claim[0] + ' min'], ['Expedited wait', s.claim[1] + ' min'], ['Expedite fee', n(s.claim[2], 'aUEC')]] : []),
+      offersBlock('ships', s.n)),
     h('p', { class: 'fine', text: `Standard loadout, game data ${data.meta ? data.meta.patch : ''}. Balance patches change these numbers.` }));
   const actions = [];
   if (s.claim) actions.push({ label: 'Start claim timer', kind: 'ghost', onClick: async () => { await addTimer(`Claim: ${s.n}`, Math.round(s.claim[0] * 60)); toast('Claim timer started', 'ok'); } });
   if (s.qt) actions.push({ label: 'Plan a trip', kind: 'ghost', onClick: () => ctxRef.tool('trip', { ship: s.n }) });
+  actions.push({ label: 'Best components', kind: 'ghost', onClick: () => ctxRef.tool('loadout', { ship: s.n }) });
   actions.push({ label: inHangar(s.n) ? 'Remove from my hangar' : 'Add to my hangar', kind: inHangar(s.n) ? '' : 'primary', onClick: async () => { await toggleHangar(s.n); } });
   openSheet({ title: s.n, wide: true, body, actions });
 }
@@ -102,10 +107,11 @@ function drawList() {
   }
   for (const s of rows) {
     const [val, unit] = sortValue(s);
+    const price = cheapest('ships', s.n);
     listEl.append(h('button', { type: 'button', class: 'mo-row', onclick: () => openShip(s) },
       h('div', { class: 'grow' },
         h('div', { class: 't' }, s.n, inHangar(s.n) ? h('span', { class: 'ok-t', text: '  ★' }) : null),
-        h('div', { class: 's', text: [s.role || s.career, s.crew ? (s.crew === 1 ? 'solo' : 'crew ' + s.crew) : null].filter(Boolean).join(' · ') })),
+        h('div', { class: 's', text: [s.role || s.career, s.crew ? (s.crew === 1 ? 'solo' : 'crew ' + s.crew) : null, price ? fmt.int(price) + ' aUEC' : null].filter(Boolean).join(' · ') })),
       h('div', { class: 'num' }, String(val), h('small', { text: unit }))));
   }
 }
@@ -130,7 +136,9 @@ function draw() {
   const special = h('button', { type: 'button', class: 'chip' + (view.special ? ' acc' : ''), text: 'Special editions', onclick: () => { view.special = !view.special; draw(); } });
   countEl = h('span', { class: 'muted right' });
   listEl = h('div', { class: 'mo-rows' });
+  shopBar = shopBar || shopsBar(drawList);
   root.append(
+    shopBar,
     h('div', { class: 'card stack' },
       h('div', { class: 'mo-filter' }, search, seg([[false, 'All'], [true, 'My hangar']], 'mine')),
       h('div', { class: 'mo-filter' }, seg([['all', 'Everything'], ['ship', 'Ships'], ['ground', 'Ground']], 'kind'), career, sort, special, countEl)),

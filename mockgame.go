@@ -54,7 +54,7 @@ type mockPhase struct {
 
 var mockPhases = []mockPhase{
 	{"station", 10}, {"board", 6}, {"takeoff", 10}, {"spool", 7}, {"quantum", 16},
-	{"arrive", 5}, {"mining", 16}, {"combat", 20}, {"land", 12}, {"foot", 10},
+	{"arrive", 5}, {"mining", 16}, {"combat", 20}, {"land", 12}, {"foot", 10}, {"rover", 12}, {"hover", 10},
 }
 
 func newMockGame(pass string) *mockGame {
@@ -243,6 +243,9 @@ func (m *mockGame) enter(phase int) {
 	ev := func(t pb.GameEvent_GameEventType) { m.events = append(m.events, t) }
 	switch mockPhases[phase].name {
 	case "station":
+		if m.seated {
+			ev(pb.GameEvent_GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT)
+		}
 		m.seated, m.landed, m.gearDown = false, true, true
 		m.power, m.pShields, m.pThrusters, m.pWeapons = false, false, false, false
 		m.lights, m.vtol, m.nav, m.qtReq, m.doorsOpen, m.doorsLocked = false, false, false, false, false, true
@@ -278,6 +281,17 @@ func (m *mockGame) enter(phase int) {
 		m.uec += 18500
 		m.contractRev++
 		ev(pb.GameEvent_GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT)
+	case "rover":
+		// A drive in an armed ground vehicle parked outside the facility. The game
+		// reports the seat and the weapons for it, and no vehicle at all.
+		m.seated, m.landed = true, true
+		m.power, m.pThrusters, m.pWeapons, m.pShields, m.lights = true, true, true, false, true
+		m.doorsOpen, m.doorsLocked = false, false
+		m.opMode = pb.ActorOperatorMode_ACTOR_OPERATOR_MODE_COMBAT
+		ev(pb.GameEvent_GAME_EVENT_TYPE_ACTOR_ENTER_SEAT)
+	case "hover":
+		// Then a hover bike, which this demo has report itself like a ship does.
+		m.opMode = pb.ActorOperatorMode_ACTOR_OPERATOR_MODE_FLIGHT
 	}
 }
 
@@ -351,9 +365,9 @@ func (m *mockGame) frame(now time.Time) *pb.TelemetryStreamResponse {
 	case "arrive", "mining", "combat":
 		hier = []*pb.LocationName{loc("stanton", "Stanton"), loc("stanton4", "microTech"), loc("calliope", "Calliope")}
 		armistice = false
-	case "land", "foot":
+	case "land", "foot", "rover", "hover":
 		hier = []*pb.LocationName{loc("stanton", "Stanton"), loc("stanton4", "microTech"), loc("calliope", "Calliope"), loc("smca6", "Shubin Mining Facility SMCa-6")}
-		armistice = name == "foot" || k > 0.6
+		armistice = name == "foot" || (name == "land" && k > 0.6)
 	}
 
 	// The player.
@@ -372,6 +386,9 @@ func (m *mockGame) frame(now time.Time) *pb.TelemetryStreamResponse {
 	locomotion, role, seat := pb.ActorLocomotionState_ACTOR_LOCOMOTION_STATE_ON_FOOT, pb.ActorCrewRole_ACTOR_CREW_ROLE_UNSPECIFIED, ""
 	if m.seated {
 		locomotion, role, seat = pb.ActorLocomotionState_ACTOR_LOCOMOTION_STATE_SEATED, pb.ActorCrewRole_ACTOR_CREW_ROLE_PILOT, "Pilot seat"
+	}
+	if name == "rover" {
+		seat = "GRIN_MXC_SCItem_SeatDashboard_Pilot_1014986035869"
 	}
 	state := &pb.ActorState{
 		Locomotion: locomotion, CrewRole: role, SeatName: seat, UecBalance: m.uec, CrimeStat: 0, PlayerName: "DemoPilot",
@@ -404,6 +421,22 @@ func (m *mockGame) frame(now time.Time) *pb.TelemetryStreamResponse {
 		Environment: &pb.ActorEnvironment{ExternalTemperature: f32(extTemp), AmbientRadiationRate: f32(rad), BreathableAtmosphere: breathable},
 	}
 	if !m.seated {
+		return f
+	}
+
+	if name == "rover" {
+		f.Weapons = &pb.WeaponsFrame{
+			Settings: &pb.WeaponsSettings{},
+			Weapons: []*pb.WeaponState{
+				{Name: "KLWE_LaserRepeater_S2_1014986035838", IsPowered: true, ReadyToFire: true, ContainedInPreset: true},
+				{Name: "KLWE_LaserRepeater_S2_1014986035840", IsPowered: true, ReadyToFire: true, ContainedInPreset: true},
+			},
+			Countermeasures: []*pb.Countermeasures{{Type: pb.Countermeasures_COUNTERMEASURE_TYPE_DECOY}, {Type: pb.Countermeasures_COUNTERMEASURE_TYPE_NOISE}},
+		}
+		return f
+	}
+	if name == "hover" {
+		f.Vehicle = &pb.VehicleFrame{State: m.rover(k, wob)}
 		return f
 	}
 
@@ -582,5 +615,38 @@ func (m *mockGame) TelemetryStream(_ *pb.TelemetryStreamRequest, stream grpc.Ser
 				return err
 			}
 		}
+	}
+}
+
+// rover is the hover bike of the demo's last scene. It has
+// no gear, master mode, quantum drive or shields, so those are left out the
+// way the game leaves out what a vehicle does not have.
+func (m *mockGame) rover(k, wob float64) *pb.VehicleState {
+	speed := 0.0
+	if m.power && m.pThrusters {
+		speed = math.Max(0, math.Sin(k*math.Pi)*17+1.5*wob)
+	}
+	onOff := func(on bool) pb.VehicleAnnunciator_AnnunciatorState {
+		if on {
+			return pb.VehicleAnnunciator_ANNUNCIATOR_STATE_NOMINAL
+		}
+		return pb.VehicleAnnunciator_ANNUNCIATOR_STATE_OFF
+	}
+	doors := &pb.VehicleDoorState{OpenState: pb.VehicleDoorState_DOOR_OPEN_STATE_CLOSED, LockState: pb.VehicleDoorState_DOOR_LOCK_STATE_UNLOCKED}
+	if m.doorsOpen {
+		doors.OpenState = pb.VehicleDoorState_DOOR_OPEN_STATE_OPENED
+	}
+	if m.doorsLocked {
+		doors.LockState = pb.VehicleDoorState_DOOR_LOCK_STATE_LOCKED
+	}
+	altitude := float32(1284 + 6*math.Sin(k*9))
+	return &pb.VehicleState{
+		Name: "Dragonfly Black", ClassName: "DRAK_Dragonfly_Black", Manufacturer: "Drake Interplanetary", Type: pb.VehicleType_VEHICLE_TYPE_GRAVLEV,
+		LightsEnabled: m.lights, Doors: doors, Health: pf32(0.94),
+		Annunciators: &pb.VehicleAnnunciator{Pwr: onOff(m.power), Wpn: onOff(m.pWeapons), Thr: onOff(m.pThrusters), Cool: onOff(m.power), Radr: onOff(m.power)},
+		Flight: &pb.VehicleFlight{Instruments: &pb.VehicleFlightInstruments{
+			Speed: f32(speed), Altitude: &altitude, AtmosphericDensity: 0.02, Heading: f32(math.Mod(140+90*k, 360)),
+		}},
+		Power: &pb.VehiclePowerState{Powerplants: m.power, Engines: m.pThrusters, Weapons: m.pWeapons, Coolers: m.power, Sensors: m.power},
 	}
 }

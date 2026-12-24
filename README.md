@@ -60,7 +60,8 @@ same options page that copies it, and a box in Settings to paste it into).
 ### Try it without the game
 
 Run `VerseCompanion.exe -demo`. It plays a made-up looping flight (take-off,
-quantum jump, mining, a missile warning, landing, a walk on foot) so every
+quantum jump, mining, a missile warning, landing, a walk on foot, a drive in a
+ground vehicle) so every
 screen has something to show. Buttons work against the fake ship. The top bar
 says **Demo data** the whole time. In this mode Social and Org are filled with
 made-up people so you can try those too.
@@ -68,8 +69,15 @@ made-up people so you can try those too.
 ## The screens
 
 The bar on the left (bottom, when the iPad is upright) switches screens. The
-app moves between **On Foot** and **Flight** by itself when you sit down in or
-leave a vehicle; that can be switched off in Settings.
+app moves between **On Foot**, **Flight** and **Ground** by itself when you sit
+down in a ship or a ground vehicle, or leave it; that can be switched off in
+Settings.
+
+On Foot, Flight and Ground are made of panels you can move. Tap **Arrange** in
+the top bar: every panel shrinks to its title, and you drag it to the place
+and column you want, or tap Hide to put away one you never look at. Done
+brings the screen back, Reset puts everything where it started. The
+arrangement is kept on the PC, so every paired tablet shows the same one.
 
 ### On Foot
 
@@ -96,6 +104,28 @@ down to confirm.
 
 The buttons use the actions the game itself offers to companion tools. It does
 not offer weapon fire, countermeasures or target locking, so neither does this.
+
+### Ground
+
+For the driver's seat of a rover, buggy, tank or hover bike. The game has no
+driving actions a companion tool may trigger (no horn, brakes or throttle), so
+this screen offers what does apply on the ground:
+
+- the vehicle's name, speed, heading, altitude, hull and, where it has them,
+  shields and fuel. Each read-out appears only if the game reports it.
+- **Quick controls**: the seat mode (Drive, Guns, Mining, Scan), lights, doors
+  and door locks, each showing its live state.
+- **Power** tiles: power, engine, weapons and shields can be tapped on and off.
+- Button pads of its own: Drive, Mining (for a ROC), Weapons and Emergency.
+  The pads follow the seat mode like the ones on Flight, and can be edited.
+
+If the game reports nothing for the vehicle you are sitting in, the left side
+says so and the buttons stay usable.
+
+In practice the game reports no vehicle at all for a ground vehicle: seen with
+the Greycat MXC, where it sends only the driver's seat, the seat mode and the
+weapons. The screen recognises that seat, names the vehicle from it and shows
+the seat mode and weapons; the buttons work but cannot show on or off.
 
 ### Mining
 
@@ -145,7 +175,21 @@ calendar, a shared fleet list and a ledger. See
 - **System map**: a zoomable map of Stanton, Pyro and Nyx with planets, moons,
   stations and jump gateways, where you are, and a tap to plan a trip.
 - **Ships**: specifications for every ship and vehicle in the game files, and
-  your own hangar list.
+  your own hangar list. With shop prices fetched (see below) each ship also
+  shows which dealers sell it for aUEC and at what price.
+- **Best components**: the best part for every slot of a ship (power plant,
+  cooler, shields, quantum drive, jump module, radar, guns, missiles, mining
+  laser), ranked by what you want from it: strongest, quietest, fastest and so
+  on. It follows the ship you are in. The ranking is from the numbers in the
+  game files, not from play-testing; parts that only fit one ship are left
+  out. Pick "Any ship" for the full list of a kind and size. Tap any part
+  for all its specs and, with shop prices fetched, the shops that sell it.
+- **Shop prices** on those two tools come from [UEX](https://uexcorp.space),
+  a price list kept up by players, because the game does not report them.
+  Nothing is fetched until you tap **Get shop prices**; the helper then asks
+  UEX for its public list (no information about you or your game goes with
+  the request) and keeps the answer on the PC until you tap Refresh. Prices
+  and stock are what players reported and may differ in your game.
 - **Timers**: countdowns for insurance claims, refinery jobs and anything else.
 - **Checklists**: tick-off lists (take-off, mining run, salvage, cargo, bunker
   mission, rescue, logging off). Edit them or write your own.
@@ -323,6 +367,11 @@ combination on the PC instead. This is off until you switch on **Key buttons**
 in Settings, it only presses keys while Star Citizen is the active window, and
 each tap presses the key once: there are no macros, sequences or repeats.
 
+On Foot comes with a **Weapons** pad of key buttons, because the game offers no
+actions for hand weapons: sidearm, primary, secondary, multi-tool, melee,
+reload, holster, fire mode, grenade and weapon light. They use the game's usual
+keys; change any of them with ✎ if yours differ.
+
 ### Optional: auto-read the mining scan
 
 The game's telemetry does not carry what a mining scan shows, so the Mining
@@ -461,7 +510,9 @@ you should read it. In short, and as this tool applies it:
   screen update ever triggers an action.
 - **Telemetry stays on your devices.** The helper only shows live game data to
   devices you paired with the PIN, on your own network. It does not send it to
-  the internet or to anyone else.
+  the internet or to anyone else. The one time the helper goes online is when
+  you tap Get shop prices: it downloads a public price list and sends nothing
+  about you.
 - **Social and Org share only what you type or pick.** Your status, location,
   ship and anything else other people see is entered by you. Nothing there is
   filled in from the game's telemetry, and your handle is always typed by you.
@@ -489,6 +540,7 @@ straight from disk.
 
     python3 tools/build_gamedata.py <scunpacked-data folder> gamedata
     python3 tools/build_extra.py <scunpacked-data folder> gamedata
+    go run ./tools/buildloadout <scunpacked-data folder> gamedata
 
 **Telemetry interface**: `third_party/starcitizen-sdk/proto` holds Cloud
 Imperium's interface files; `internal/telemetrypb` is the Go code generated

@@ -135,6 +135,16 @@ export function catalogue() { return cat; }
 
 // ---- starting pads ----------------------------------------------------------
 const B = (action, extra) => Object.assign({ type: 'action', action }, extra || {});
+const K = (label, keys, extra) => Object.assign({ type: 'key', keys: keys.split('+'), label }, extra || {});
+
+// Key buttons for what the game offers no action for: hand weapons.
+// Each one presses a keyboard key on the PC, so it needs
+// "Allow keyboard buttons" in Settings and the game window in front. The keys
+// are the game's usual ones.
+export const FOOT_KEY_PADS = [
+  { name: 'Weapons', buttons: [K('Sidearm', '1'), K('Primary', '2'), K('Secondary', '3'), K('Multi-tool', '4'), K('Melee', '5'), K('Reload', 'R'),
+    K('Holster', 'R', { holdMs: 1000 }), K('Fire mode', 'V'), K('Grenade', 'G'), K('Weapon light', 'U')] },
+];
 export function defaultPads(c) {
   const has = (n) => c.byName.has(n);
   const pick = (names) => names.filter((n) => typeof n === 'object' || has(n)).map((n) => (typeof n === 'object' ? n : B(n)));
@@ -166,6 +176,7 @@ export function defaultPads(c) {
     { name: 'More emotes', buttons: emotes.filter((n) => !firstEmotes.includes(n)).map((n) => B(n)) },
     { name: 'Voice', buttons: [...pick([B('foip_pushtotalk', { holdMs: 3000 }), B('foip_pushtotalk_proximity', { holdMs: 3000 }), 'foip_cyclechannel',
       'headtrack_enabled', 'headtrack_recenter_device', 'hmd_recenter'])] },
+    ...FOOT_KEY_PADS,
   ];
   // The Mining screen's own controls: what you reach for while scanning and
   // cracking, without going back to Flight.
@@ -176,7 +187,21 @@ export function defaultPads(c) {
       'v_mining_use_consumable3', 'v_mining_use_permanent_modifier', 'v_set_scan_mode', 'v_jettison_volatile_cargo']) },
     { name: 'Ship', buttons: pick(['v_set_flight_mode', 'v_flightready', 'v_toggle_landing_system', 'v_lights', 'v_power_toggle', 'v_ifcs_vector_decoupling_toggle']) },
   ];
+  // The Ground screen: what a rover, buggy or tank driver reaches for. The game
+  // has no driving actions of its own, so these are the seat, door, light and
+  // power actions that also work in a ground vehicle.
+  const ground = [
+    { name: 'Drive', buttons: pick([B('v_flightready', { label: 'Start up' }), 'v_lights', 'v_toggle_all_doors', 'v_toggle_all_doorlocks', B('v_power_toggle', { label: 'Power' }),
+      B('v_power_toggle_thrusters', { label: 'Engine' }), 'v_light_amplification_toggle', B('v_set_flight_mode', { label: 'Drive mode' }), B('v_invoke_ping', { holdMs: 1000 }),
+      'mobiglas', 'v_starmap']) },
+    { name: 'Mining', auto: ['MINING'], buttons: pick(['v_set_mining_mode', 'v_toggle_mining_laser_type', 'v_mining_use_consumable1', 'v_mining_use_consumable2',
+      'v_mining_use_consumable3', 'v_set_scan_mode', B('v_scanning_trigger_scan', { holdMs: 1000 }), B('v_invoke_ping', { holdMs: 1000 }), 'v_jettison_volatile_cargo',
+      B('v_set_flight_mode', { label: 'Drive mode' })]) },
+    { name: 'Weapons', auto: ['COMBAT'], buttons: pick(['v_set_guns_mode', 'v_power_toggle_weapons', 'v_power_toggle_shields', 'v_weapon_gimbals_state_toggle',
+      'v_enter_remote_turret_1', 'v_enter_remote_turret_2', 'v_enter_remote_turret_3', B('v_set_flight_mode', { label: 'Drive mode' })]) },
+    { name: 'Emergency', buttons: pick(['v_close_all_doors', 'v_lock_all_doors', 'v_power_set_off', 'v_emergency_exit', 'v_self_destruct']) },
+  ];
   let n = 0;
   const finish = (pads) => pads.filter((p) => p.buttons.length).map((p) => ({ id: 'p' + (++n), name: p.name, auto: p.auto || [], buttons: p.buttons.map((b) => ({ id: 'b' + (++n), ...b })) }));
-  return { v: 1, flight: finish(flight), foot: finish(foot), mining: finish(mining) };
+  return { v: 1, flight: finish(flight), foot: finish(foot), mining: finish(mining), ground: finish(ground) };
 }

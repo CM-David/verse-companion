@@ -1,17 +1,19 @@
 // Start-up, pairing, the section rail and routing live data to the open screen.
-import { state, api, on, h, svg, clear, connectEvents, disconnectEvents, prefs, toast, setText, fmt, setAwake } from './core.js';
+import { state, api, on, h, svg, clear, connectEvents, disconnectEvents, prefs, toast, setText, fmt, setAwake, en } from './core.js';
 import { initPads } from './pads.js';
 import { initAlerts } from './alerts.js';
 import { LINK_TEXT } from './widgets.js';
 import foot from './sections/foot.js';
 import flight from './sections/flight.js';
+import ground from './sections/ground.js';
+import { driverSeat } from './cockpit.js';
 import mining from './sections/mining.js';
 import blueprints from './sections/blueprints.js';
 import more from './sections/more.js';
 import settings from './sections/settings.js';
 
 // Social and Org are only loaded when the helper has them switched on.
-const sections = [foot, flight, mining, blueprints, more, settings];
+const sections = [foot, flight, ground, mining, blueprints, more, settings];
 const byId = new Map(sections.map((s) => [s.id, s]));
 async function addSocial() {
   const [social, org] = await Promise.all([import('./sections/social.js'), import('./sections/org.js')]);
@@ -21,7 +23,8 @@ async function addSocial() {
 }
 const $ = (id) => document.getElementById(id);
 let current = null;
-let wasInVehicle = null;
+let wasAt = null; // 'foot', 'flight' or 'ground': where the last frame put the player
+let nextAt = null, nextSince = 0; // a change of place has to hold for a moment before the screen follows
 let wired = false;
 
 // ---- pairing ----------------------------------------------------------------
@@ -93,6 +96,7 @@ function show(id, arg) {
   prefs.set('screen', s.id);
   for (const b of document.querySelectorAll('#rail button')) b.classList.toggle('on', b.dataset.id === s.id);
   setText($('top-title'), s.title);
+  $('top-arrange').hidden = !s.arrange;
   if (s.show) s.show(arg);
   if (s.onStatus && state.status) s.onStatus(state.status);
   if (s.onFrame) s.onFrame(state.frame);
@@ -116,7 +120,8 @@ function drawTop() {
   const f = state.frame;
   const st = f && f.actor && f.actor.state;
   const hier = ((st && st.location && st.location.hierarchy) || []).map((x) => x.displayName).filter(Boolean);
-  const ship = f && f.vehicle && f.vehicle.state && (f.vehicle.state.name || '');
+  const seat = driverSeat(f);
+  const ship = (f && f.vehicle && f.vehicle.state && f.vehicle.state.name) || (seat && seat.name) || '';
   const who = (st && st.playerName) || (state.status && state.status.session && state.status.session.player) || '';
   setText($('top-sub'), [who, ship, hier[hier.length - 1]].filter(Boolean).join('  ·  '));
 }
@@ -124,13 +129,18 @@ function drawClock() { setText($('top-clock'), fmt.clock(Date.now())); }
 
 // ---- live data --------------------------------------------------------------
 function onFrame(f) {
-  const inVehicle = !!(f && f.vehicle && f.vehicle.state);
-  if (f && wasInVehicle !== inVehicle) {
-    const first = wasInVehicle === null;
-    wasInVehicle = inVehicle;
-    if (prefs.get('autoSwitch', true) && current && (current.id === 'foot' || current.id === 'flight')) {
-      const want = inVehicle ? 'flight' : 'foot';
-      if (current.id !== want) { show(want); if (!first) toast(inVehicle ? 'At the controls: Flight' : 'On foot'); }
+  const v = f && f.vehicle && f.vehicle.state;
+  const vt = v ? en(v.type, 'VEHICLE_TYPE_') : '';
+  // A ground vehicle is not reported as a vehicle at all: only the driver's seat gives it away.
+  const now = !v ? (driverSeat(f) ? 'ground' : 'foot') : vt === 'GROUND' || vt === 'GRAVLEV' ? 'ground' : 'flight';
+  if (now !== nextAt) { nextAt = now; nextSince = Date.now(); }
+  const at = wasAt === null || Date.now() - nextSince >= 700 ? now : wasAt;
+  if (f && wasAt !== at) {
+    const first = wasAt === null;
+    wasAt = at;
+    if (prefs.get('autoSwitch', true) && current && (current.id === 'foot' || current.id === 'flight' || current.id === 'ground') && current.id !== at) {
+      show(at);
+      if (!first) toast(at === 'flight' ? 'At the controls: Flight' : at === 'ground' ? 'In the driver’s seat: Ground' : 'On foot');
     }
   }
   if (current && current.onFrame) current.onFrame(f);
@@ -138,6 +148,21 @@ function onFrame(f) {
 }
 let topTimer = 0;
 function drawTopSoon() { if (!topTimer) topTimer = setTimeout(() => { topTimer = 0; drawTop(); }, 400); }
+
+// ---- updates ----------------------------------------------------------------
+// The page keeps running the app it loaded. When the helper comes back after a
+// restart with a different app inside, load that one.
+let reloading = false;
+async function checkForUpdate() {
+  const had = state.info && state.info.webBuild;
+  if (!had || reloading) return;
+  let now;
+  try { now = (await api('/api/info')).webBuild; } catch { return; }
+  if (!now || now === had || reloading) return;
+  reloading = true;
+  toast('The helper was updated. Loading the new version…');
+  setTimeout(() => location.reload(), 1200);
+}
 
 // ---- start --------------------------------------------------------------------
 async function start() {
@@ -160,8 +185,10 @@ async function start() {
     on('frame', onFrame);
     on('status', (s) => { if (current && current.onStatus) current.onStatus(s); drawTop(); });
     on('online', () => { drawTop(); if (current && current.onFrame) current.onFrame(state.frame); if (current && current.onStatus && state.status) current.onStatus(state.status); });
+    on('online', (up) => { if (up) checkForUpdate(); });
     on('badge', (b) => ctx.setBadge(b.id, b.n));
     $('top-link').onclick = () => show('settings', 'connection');
+    $('top-arrange').onclick = () => { if (current && current.arrange) current.arrange(); };
     setInterval(drawClock, 15000);
   }
   $('boot').hidden = true;

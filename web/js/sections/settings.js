@@ -107,7 +107,7 @@ export default {
       for (const a of ALERTS) alerts.append(switchRow(a.label, '', prefs.get('alert.' + a.id, true), (v) => prefs.set('alert.' + a.id, v)));
       body.append(
         h('div', { class: 'card' }, h('h3', { text: 'Screens' }),
-          switchRow('Switch between Flight and On Foot by itself', 'Follows whether you are at the controls of a vehicle.', prefs.get('autoSwitch', true), (v) => prefs.set('autoSwitch', v)),
+          switchRow('Switch between Flight, Ground and On Foot by itself', 'Follows whether you are at the controls of a ship, driving a ground vehicle or walking.', prefs.get('autoSwitch', true), (v) => prefs.set('autoSwitch', v)),
           switchRow('Open the matching button pad by itself', 'For example the Mining pad when you switch the seat to mining mode.', prefs.get('autoPad', true), (v) => prefs.set('autoPad', v)),
           switchRow('Show speed in km/h', 'Off shows metres per second, like the ship HUD.', prefs.get('kmh', false), (v) => prefs.set('kmh', v)),
           switchRow('Keep the screen awake', 'Plays an invisible silent video so the tablet does not sleep. If it still dims, set Auto-Lock to Never in the iPad settings while you play.', prefs.get('awake', false), async (v) => { prefs.set('awake', v); const ok = await setAwake(v); if (v && !ok) toast('The browser did not allow it.', 'bad'); })),

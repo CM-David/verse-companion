@@ -314,6 +314,8 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/retry", a.auth(a.handleRetry))
 	mux.HandleFunc("GET /api/diagnostics", a.auth(a.handleDiag))
 	mux.HandleFunc("POST /api/unpair", a.auth(a.handleUnpair))
+	mux.HandleFunc("GET /api/shops", a.auth(a.handleShopsGet))
+	mux.HandleFunc("POST /api/shops/refresh", a.auth(a.handleShopsRefresh))
 	if socialEnabled {
 		a.hubRoutes(mux)
 	}
@@ -418,7 +420,7 @@ func (a *App) handleInfo(w http.ResponseWriter, r *http.Request) {
 	a.cfg.view(func(c *Config) { allowKeys = c.AllowKeys })
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "version": version, "demo": a.demo, "os": runtime.GOOS,
-		"canKeys": canSendKeys && allowKeys, "keysSupported": canSendKeys, "social": socialEnabled,
+		"canKeys": canSendKeys && allowKeys, "keysSupported": canSendKeys, "social": socialEnabled, "webBuild": a.webBuild(),
 	})
 }
 

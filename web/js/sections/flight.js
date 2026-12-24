@@ -1,8 +1,10 @@
 // Flight: everything the game reports while you are at the controls of a vehicle.
-import { h, svg, fmt, setText, setClass, meter, state, en, num, prefs, clamp, api, toast, saved, formSheet } from '../core.js';
+import { h, fmt, setText, setClass, meter, state, en, num, prefs, api, toast, saved, formSheet } from '../core.js';
 import { createPadPanel } from '../pads.js';
-import { catalogue, mirror } from '../actions.js';
+import { mirror } from '../actions.js';
+import { glide, speedDial, shieldDial, gauge, selector, act, offered } from '../cockpit.js';
 import { linkHelp, contractCard } from '../widgets.js';
+import { arrange } from '../layout.js';
 
 const ANN = ['pwr', 'wpn', 'thr', 'shld', 'cool', 'qdrv', 'radr', 'prox', 'hit', 'misl'];
 const QT_WORDS = { OFF: 'Off', IDLE: 'Idle', ALIGNING: 'Aligning', TRAVELING: 'In quantum', COOLDOWN: 'Cooling down' };
@@ -18,6 +20,19 @@ const SWITCHES = [
   ['Locks', 'v_toggle_all_doorlocks', 'Unlocked', 'Locked'],
 ];
 
+// What the pilot seat is set up to do, next to the Nav and SCM master mode:
+// every operator mode the game has an action to switch to. Missile and turret
+// mode have none, so with those active no tile is lit.
+const SEAT_MODES = [
+  { id: 'FLIGHT', label: 'Fly', action: 'v_set_flight_mode' },
+  { id: 'COMBAT', label: 'Guns', action: 'v_set_guns_mode' },
+  { id: 'MINING', label: 'Mine', action: 'v_set_mining_mode' },
+  { id: 'SALVAGE', label: 'Salvage', action: 'v_set_salvage_mode' },
+  { id: 'SCANNING', label: 'Scan', action: 'v_set_scan_mode' },
+  { id: 'QUANTUM_NAVIGATION', label: 'Quantum', action: 'v_set_quantum_mode' },
+  { id: 'REFUEL', label: 'Refuel', action: 'v_set_refuel_mode' },
+];
+
 // Power assignment: how much of the ship's power goes to each system. The game
 // has controls for it but does not let a companion tool trigger them, so these
 // buttons press a key on the PC instead: whichever key you bound to that
@@ -27,152 +42,6 @@ const ASSIGN_KEY = 'power_keys';
 const ASSIGN_EMPTY = { v: 1, keys: {} };
 const comboOf = (text) => String(text || '').toUpperCase().split('+').map((k) => k.trim()).filter(Boolean).slice(0, 4);
 
-const calm = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-// Sends one of the game's actions, once, because the player tapped.
-async function act(name) {
-  try { await api('/api/action', { body: { name, holdMs: 0, confirm: false } }); return true; } catch (e) { toast(e.message, 'bad'); return false; }
-}
-// Whether the game offers an action right now (unknown counts as yes).
-function offered(name) {
-  const c = catalogue();
-  return !c || !c.fromGame || c.byName.has(name);
-}
-
-// A number that glides to its new value. The game sends ten or twenty
-// updates a second; gliding between them reads as one smooth movement.
-function glide(el, format) {
-  let cur = null, target = null, raf = 0, last = 0, shown = null;
-  const show = (s) => { if (s !== shown) { shown = s; el.textContent = s; } };
-  const step = (t) => {
-    raf = 0;
-    const dt = Math.min(100, t - last);
-    last = t;
-    cur += (target - cur) * (1 - Math.exp(-dt / 90));
-    if (Math.abs(target - cur) < Math.max(0.5, Math.abs(target) * 0.002)) cur = target;
-    show(format(cur));
-    if (cur !== target) raf = requestAnimationFrame(step);
-  };
-  return (v) => {
-    if (v === null || v === undefined || isNaN(v)) { cur = target = null; show('–'); return; }
-    if (cur === null || document.hidden || calm()) { cur = target = v; show(format(v)); return; }
-    target = v;
-    if (!raf) { last = performance.now(); raf = requestAnimationFrame(step); }
-  };
-}
-
-// The big speed dial: an arc that sweeps round as you go faster.
-function speedDial() {
-  const R = 62, C = 2 * Math.PI * R, SWEEP = 0.72;
-  const arc = (cls, len) => `<circle class="${cls}" cx="80" cy="80" r="${R}" fill="none" stroke-width="11" stroke-linecap="round" stroke-dasharray="${len.toFixed(1)} ${C.toFixed(1)}" transform="rotate(140.4 80 80)"/>`;
-  const art = svg(`<svg class="dial-svg" viewBox="0 0 160 146" aria-hidden="true">${arc('dial-track', C * SWEEP)}${arc('dial-fill', 0)}</svg>`);
-  const fill = art.querySelector('.dial-fill');
-  const value = h('div', { class: 'dial-v', text: '–' });
-  const unit = h('div', { class: 'dial-u' });
-  const note = h('div', { class: 'dial-n' });
-  const el = h('div', { class: 'dial', role: 'img', 'aria-label': 'Speed' }, art, h('div', { class: 'dial-mid' }, value, unit), note);
-  const setValue = glide(value, (v) => (el._c ? fmt.num(v, 2) : fmt.int(v)));
-  return {
-    el,
-    // speed in m/s; mode: '' | 'boost' | 'quantum'
-    set(speed, text, unitText, mode, noteText) {
-      // No ship has a top speed the game reports, so the arc eases toward full: half way at about 280 m/s.
-      const r = mode === 'quantum' ? 1 : 1 - Math.exp(-Math.max(0, speed) / 400);
-      fill.style.strokeDasharray = `${(C * SWEEP * clamp(r, 0, 1)).toFixed(1)} ${C.toFixed(1)}`;
-      fill.style.strokeOpacity = r < 0.004 ? '0' : '1'; // standing still: no stray dot at the start of the arc
-      el._c = mode === 'quantum';
-      setValue(text);
-      setText(unit, unitText);
-      setText(note, noteText || '');
-      el.className = 'dial' + (mode ? ' ' + mode : '');
-    },
-  };
-}
-
-function shieldDial() {
-  // Four arcs around the hull figure: front on top, back below, left and right.
-  const el = svg(`<svg class="shield-svg" viewBox="0 0 150 150" role="img" aria-label="Shields and hull">
-    <circle cx="75" cy="75" r="60" fill="none" stroke="#182338" stroke-width="12"/>
-    <path data-f="0" d="M36.4 29.0 A60 60 0 0 1 113.6 29.0" fill="none" stroke-width="12"/>
-    <path data-f="3" d="M121.0 36.4 A60 60 0 0 1 121.0 113.6" fill="none" stroke-width="12"/>
-    <path data-f="1" d="M113.6 121.0 A60 60 0 0 1 36.4 121.0" fill="none" stroke-width="12"/>
-    <path data-f="2" d="M29.0 113.6 A60 60 0 0 1 29.0 36.4" fill="none" stroke-width="12"/>
-    <path class="hull-fig" d="M75 38 L92 98 L75 88 L58 98 Z" fill="#22314b" stroke="#35506f" stroke-width="1.5"/>
-    <text data-hull x="75" y="116" text-anchor="middle" font-size="12.5" font-weight="700" fill="#e6edf7"></text>
-  </svg>`);
-  const arcs = [...el.querySelectorAll('path[data-f]')].sort((a, b) => a.dataset.f - b.dataset.f);
-  const hull = el.querySelector('[data-hull]');
-  const fig = el.querySelector('.hull-fig');
-  const before = [null, null, null, null];
-  let hullBefore = null;
-  const flash = (node) => { node.classList.remove('hit'); void node.getBoundingClientRect(); node.classList.add('hit'); };
-  return {
-    el,
-    set(faces, level, health) {
-      arcs.forEach((a, i) => {
-        // The game lists faces front, back, left, right; ships with fewer faces share the overall level.
-        const v = faces && faces.length === 4 ? faces[i] : faces && faces.length === 2 ? faces[i < 2 ? i : 0] : level;
-        const r = clamp(num(v), 0, 1);
-        a.setAttribute('stroke', r > 0.6 ? '#35d0c0' : r > 0.25 ? '#fbbf24' : '#f87171');
-        a.setAttribute('opacity', (0.18 + 0.82 * r).toFixed(2));
-        // A face that just lost strength took a hit: flash it.
-        if (before[i] !== null && before[i] - r > 0.03) flash(a);
-        before[i] = r;
-      });
-      hull.textContent = health === null || health === undefined ? '' : 'HULL ' + Math.round(health * 100) + '%';
-      hull.setAttribute('fill', health !== null && health < 0.4 ? '#f87171' : health !== null && health < 0.7 ? '#fbbf24' : '#e6edf7');
-      if (health !== null && health !== undefined) {
-        if (hullBefore !== null && hullBefore - health > 0.01) flash(fig);
-        hullBefore = health;
-      }
-    },
-  };
-}
-
-function gauge(label) {
-  const v = h('div', { class: 'v', text: '–' });
-  const el = h('div', { class: 'gauge' }, h('div', { class: 'label', text: label }), v);
-  return { el, set(text, unit) { const s = text + '|' + (unit || ''); if (v._s !== s) { v._s = s; v.replaceChildren(text, unit ? h('small', { text: unit }) : ''); } } };
-}
-
-// A row of choices where the lit one slides to the choice you tap. It moves
-// at once, pulses until the game confirms, and slides back if the game says no.
-function selector(label, options, onPick) {
-  const thumb = h('i', { class: 'sel-thumb', hidden: true });
-  const buttons = options.map((o, i) => h('button', { type: 'button', text: o.label, onclick: () => pick(i) }));
-  const track = h('div', { class: 'sel-track' }, thumb, buttons);
-  track.style.setProperty('--n', String(options.length));
-  const el = h('div', { class: 'sel' }, h('span', { class: 'label', text: label }), track);
-  let cur = -1, want = -1, wantUntil = 0, off = false;
-  const paint = () => {
-    const i = want >= 0 ? want : cur;
-    thumb.hidden = i < 0;
-    if (i >= 0) thumb.style.transform = `translateX(${i * 100}%)`;
-    buttons.forEach((b, j) => { setClass(b, 'on', j === i); b.setAttribute('aria-pressed', String(j === i)); });
-    setClass(track, 'pending', want >= 0 && want !== cur);
-  };
-  async function pick(i) {
-    if (off || (i === cur && want < 0)) return;
-    want = i;
-    wantUntil = Date.now() + 2500;
-    paint();
-    if (!(await onPick(options[i].id))) {
-      want = -1;
-      paint();
-      track.classList.add('refused');
-      setTimeout(() => track.classList.remove('refused'), 500);
-    }
-  }
-  return {
-    el,
-    set(id) {
-      cur = options.findIndex((o) => o.id === id);
-      if (want >= 0 && (cur === want || Date.now() > wantUntil)) want = -1;
-      paint();
-    },
-    enable(on) { off = !on; setClass(el, 'na', !on); },
-  };
-}
 
 export default {
   id: 'flight',
@@ -200,21 +69,31 @@ export default {
     const speed = speedDial();
     const g = { alt: gauge('Altitude'), vsi: gauge('Climb'), hdg: gauge('Heading'), g: gauge('G-force'), atm: gauge('Air density') };
     const h2 = meter('Hydrogen fuel'), qf = meter('Quantum fuel'), boost = meter('Boost');
-    const col1 = h('div', { class: 'col' },
-      h('div', { class: 'card stack' }, h('div', { class: 'ship-head' }, h('div', { class: 'grow' }, name, maker)), chips,
-        h('div', { class: 'shield-wrap' }, dial.el, h('div', { class: 'stack', style: { gap: '4px' } }, h('div', { class: 'label', text: 'Shields' }), shieldPct, shieldNote))),
-      h('div', { class: 'card stack' },
+    const shipCard = h('div', { class: 'card stack' }, h('div', { class: 'ship-head' }, h('div', { class: 'grow' }, name, maker)), chips,
+        h('div', { class: 'shield-wrap' }, dial.el, h('div', { class: 'stack', style: { gap: '4px' } }, h('div', { class: 'label', text: 'Shields' }), shieldPct, shieldNote)));
+    const speedCard = h('div', { class: 'card stack' },
         h('div', { class: 'hero' }, speed.el, h('div', { class: 'hero-side' }, g.alt.el, g.vsi.el, g.hdg.el)),
-        h('div', { class: 'gauges' }, g.g.el, g.atm.el)),
-      h('div', { class: 'card stack' }, h2.el, qf.el, boost.el));
+        h('div', { class: 'gauges' }, g.g.el, g.atm.el));
+    const fuelCard = h('div', { class: 'card stack' }, h2.el, qf.el, boost.el);
 
     // Column 2: quick controls, warnings, quantum, power
     const modeSel = selector('Mode', [{ id: 'NAVIGATION', label: 'Nav' }, { id: 'SCM', label: 'SCM' }],
       (id) => act(id === 'NAVIGATION' ? 'v_master_mode_set_nav' : 'v_master_mode_set_scm'));
+    const seatTiles = SEAT_MODES.map((m) => {
+      const t = h('button', { class: 'pw-tile tap', type: 'button' }, h('i'), h('span', { text: m.label }));
+      t.addEventListener('click', async () => {
+        if (t.classList.contains('na') || t.classList.contains('on')) return;
+        t.classList.add('pending');
+        t._until = Date.now() + 2500;
+        if (!(await act(m.action))) t.classList.remove('pending');
+      });
+      return { m, t };
+    });
+    const seatBox = h('div', { class: 'stack', style: { gap: '6px' } }, h('span', { class: 'label', text: 'Seat mode' }), h('div', { class: 'pw-grid' }, seatTiles.map((x) => x.t)));
     const switches = SWITCHES.map(([label, action, offWord, onWord]) => ({
       action, sel: selector(label, [{ id: 'off', label: offWord }, { id: 'on', label: onWord }], () => act(action)),
     }));
-    const quick = h('div', { class: 'card stack quick' }, h('h3', { style: { marginBottom: 0 }, text: 'Quick controls' }), modeSel.el, switches.map((s) => s.sel.el));
+    const quick = h('div', { class: 'card stack quick' }, h('h3', { style: { marginBottom: 0 }, text: 'Quick controls' }), modeSel.el, seatBox, switches.map((s) => s.sel.el));
 
     const ann = {};
     const annBox = h('div', { class: 'ann' }, ANN.map((k) => (ann[k] = h('b', { text: k.toUpperCase() }))));
@@ -312,24 +191,28 @@ export default {
     saved.watch(ASSIGN_KEY, ASSIGN_EMPTY, (d) => { assignKeys = (d && d.keys) || {}; paintAssign(); });
 
     const contract = contractCard();
-    const col2 = h('div', { class: 'col' },
-      quick,
-      h('div', { class: 'card' }, h('h3', { text: 'Warnings' }), annBox),
-      qtCard,
-      h('div', { class: 'card stack' }, h('h3', { style: { marginBottom: 0 } }, 'Weapons and power', preset),
+    const annCard = h('div', { class: 'card' }, h('h3', { text: 'Warnings' }), annBox);
+    const powerCard = h('div', { class: 'card stack' }, h('h3', { style: { marginBottom: 0 } }, 'Weapons and power', preset),
         h('div', { class: 'row', style: { gap: '22px' } },
           h('div', null, h('div', { class: 'label', text: 'Ready' }), ready),
           h('div', null, h('div', { class: 'label', text: 'Decoys' }), decoy),
           h('div', null, h('div', { class: 'label', text: 'Noise' }), noise)),
-        powerGrid, assignBox),
-      contract.el);
+        powerGrid, assignBox);
 
     // Column 3: buttons
     const pads = createPadPanel('flight');
-    const col3 = h('div', { class: 'col' }, pads.el);
-    const cockpit = h('div', { class: 'cockpit', hidden: true }, col1, col2, col3);
-    root.append(help.el, seatless, cockpit);
+    const cols = [h('div', { class: 'col' }), h('div', { class: 'col' }), h('div', { class: 'col' })];
+    const cockpit = h('div', { class: 'cockpit', hidden: true }, cols);
+    // Every card can be moved or hidden; this is where each one starts.
+    const lay = arrange('flight', cockpit, cols, [
+      { id: 'ship', title: 'Ship and shields', el: shipCard, col: 0 }, { id: 'speed', title: 'Speed and instruments', el: speedCard, col: 0 }, { id: 'fuel', title: 'Fuel', el: fuelCard, col: 0 },
+      { id: 'quick', title: 'Quick controls', el: quick, col: 1 }, { id: 'warnings', title: 'Warnings', el: annCard, col: 1 }, { id: 'quantum', title: 'Quantum drive', el: qtCard, col: 1 },
+      { id: 'power', title: 'Weapons and power', el: powerCard, col: 1 }, { id: 'contract', title: 'Contract', el: contract.el, col: 1 },
+      { id: 'pads', title: 'Buttons', el: pads.el, col: 2 },
+    ]);
+    root.append(help.el, seatless, lay.bar, cockpit);
 
+    this.arrange = () => { if (cockpit.hidden) toast('Take the pilot seat first: the panels show once you are at the controls.'); else lay.toggle(); };
     this.onStatus = () => help.update();
     this.onFrame = (f) => {
       const v = f && f.vehicle && f.vehicle.state;
@@ -343,6 +226,7 @@ export default {
         setTimeout(() => cockpit.classList.remove('enter'), 700);
       }
       cockpit.hidden = !show;
+      if (!show) lay.stop();
       if (!live) help.update();
       if (!live || !v) return;
 
@@ -408,6 +292,18 @@ export default {
       modeSel.set(mm);
       modeSel.enable(offered('v_master_mode_set_nav') && offered('v_master_mode_set_scm'));
       let shown = modeSel.el.hidden ? 0 : 1;
+      // The seat row shows when the game says what the seat is doing; a mode with no action (missile, turret) leaves none lit.
+      seatBox.hidden = !op || op === 'UNSPECIFIED' || op === 'INACTIVE';
+      if (!seatBox.hidden) {
+        shown++;
+        for (const { m, t } of seatTiles) {
+          const on = m.id === op;
+          if (t.classList.contains('pending') && (on || Date.now() > (t._until || 0))) t.classList.remove('pending');
+          setClass(t, 'on', on);
+          setClass(t, 'na', !offered(m.action));
+          t.setAttribute('aria-pressed', String(on));
+        }
+      }
       for (const s of switches) {
         const m = mirror(s.action, f);
         s.sel.el.hidden = !m;

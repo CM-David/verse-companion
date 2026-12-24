@@ -273,8 +273,8 @@ button.busy { opacity: .6; pointer-events: none; }
 .cockpit.enter .card { animation: rise .38s cubic-bezier(.2, .8, .2, 1) both; }
 .cockpit.enter .col:nth-child(2) .card { animation-delay: .07s; }
 .cockpit.enter .col:nth-child(3) .card { animation-delay: .14s; }
-.cockpit.enter .col .card:nth-child(2) { animation-duration: .46s; }
-.cockpit.enter .col .card:nth-child(n+3) { animation-duration: .54s; }
+.cockpit.enter .col .slot:nth-child(2) .card { animation-duration: .46s; }
+.cockpit.enter .col .slot:nth-child(n+3) .card { animation-duration: .54s; }
 
 /* The speed dial. */
 .hero { display: grid; grid-template-columns: minmax(0, 160px) minmax(0, 1fr); gap: 12px; align-items: center; }
@@ -320,6 +320,8 @@ button.busy { opacity: .6; pointer-events: none; }
 /* Quick controls: the lit choice slides to the one you tap. */
 .quick { gap: 9px; }
 .sel { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 10px; }
+/* A selector with more choices than fit beside its label puts the label on top. */
+.sel.tall { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .sel-track { position: relative; display: grid; grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); height: 44px; padding: 3px; border-radius: 13px; border: 1px solid var(--line2); background: #0a111c; }
 .sel-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n, 2)); border-radius: 10px;
   background: linear-gradient(180deg, rgba(53, 208, 192, .95), rgba(53, 208, 192, .78)); box-shadow: 0 0 14px rgba(53, 208, 192, .35);
@@ -361,3 +363,26 @@ button.busy { opacity: .6; pointer-events: none; }
 .pa-btn.failed { animation: failed .5s ease-out; border-color: var(--bad); }
 .pa-btn.unset { opacity: .45; border-style: dashed; }
 .pa-reset { font-size: 14.5px; font-weight: 700; min-height: 42px; }
+
+/* A chip never grows wider than the card it sits in. */
+.chips > .chip { max-width: 100%; min-width: 0; overflow: hidden; }
+
+/* ---- movable panels ---------------------------------------------------------- */
+/* A slot is invisible until you arrange: its card sits in the column as before. */
+.slot { display: contents; }
+.slot.off, .slot-bar { display: none; }
+.arr-bar { display: flex; align-items: center; gap: 10px; flex: none; margin-bottom: 10px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: var(--r); background: var(--panel2); font-size: 14px; }
+.arr-bar[hidden] { display: none; }
+.arranging .slot { display: block; min-width: 0; }
+.arranging .slot.off { display: block; opacity: .45; }
+
+/* While arranging, each panel shrinks to its title bar so the whole screen fits without scrolling. */
+.arranging .slot > :not(.slot-bar) { display: none; }
+.arranging .slot-bar { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 6px 0 12px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line2);
+  font-weight: 700; font-size: 14px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.slot-grip { color: var(--dim); font-size: 18px; }
+.slot-eye { min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line2); background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.arranging .slot.drag .slot-bar { border-color: var(--accent); background: rgba(47, 196, 181, .14); }
+.arranging .slot.drag .slot-bar { cursor: grabbing; }
+/* An empty column still needs room to drop a panel into. */
+.arranging > .col, .arranging > .stack { min-height: 120px; border-radius: var(--r); outline: 1px dashed var(--line); outline-offset: 2px; }

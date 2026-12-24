@@ -1,7 +1,9 @@
 // On Foot: your character's vitals, surroundings, wallet, location and contract.
-import { h, clear, fmt, setText, meter, state, en, num } from '../core.js';
+import { h, clear, fmt, setText, meter, state, en, num, toast } from '../core.js';
 import { createPadPanel } from '../pads.js';
 import { linkHelp, contractCard, logCard, sparkline } from '../widgets.js';
+import { seatLabel } from '../cockpit.js';
+import { arrange } from '../layout.js';
 
 function ratio(g) { return g && num(g.max) > 0 ? num(g.current) / num(g.max) : 0; }
 function level(r) { return r < 0.25 ? 'bad' : r < 0.5 ? 'warn' : ''; }
@@ -31,18 +33,23 @@ export default {
     const pads = createPadPanel('foot');
     const log = logCard(12);
 
-    const grid = h('div', { class: 'cols', hidden: true },
-      h('div', { class: 'c4 stack' },
-        h('div', { class: 'card stack' }, h('h3', { style: { marginBottom: 0 } }, 'Vitals'), stateChips, health.el, oxygen.el, hunger.el, thirst.el, body.dl),
-        h('div', { class: 'card' }, h('h3', { text: 'Surroundings' }), env.dl)),
-      h('div', { class: 'c4 stack' },
-        h('div', { class: 'card stack' }, h('h3', { style: { marginBottom: 0 } }, 'Wallet'), h('div', null, balance), h('div', { class: 'chips' }, earned, spent, rate), spark.el),
-        h('div', { class: 'card stack' }, h('h3', { style: { marginBottom: 0 } }, 'Location'), crumbs, placeChips),
-        contract.el),
-      h('div', { class: 'c4 stack' }, pads.el, log.el));
-    root.append(help.el, noActor, grid);
+    const cols = [h('div', { class: 'c4 stack' }), h('div', { class: 'c4 stack' }), h('div', { class: 'c4 stack' })];
+    const grid = h('div', { class: 'cols', hidden: true }, cols);
+    // Every card can be moved or hidden; this is where each one starts.
+    const lay = arrange('foot', grid, cols, [
+      { id: 'vitals', title: 'Vitals', col: 0, el: h('div', { class: 'card stack' }, h('h3', { style: { marginBottom: 0 } }, 'Vitals'), stateChips, health.el, oxygen.el, hunger.el, thirst.el, body.dl) },
+      { id: 'surroundings', title: 'Surroundings', col: 0, el: h('div', { class: 'card' }, h('h3', { text: 'Surroundings' }), env.dl) },
+      { id: 'wallet', title: 'Wallet', col: 1, el: h('div', { class: 'card stack' }, h('h3', { style: { marginBottom: 0 } }, 'Wallet'), h('div', null, balance), h('div', { class: 'chips' }, earned, spent, rate), spark.el) },
+      { id: 'location', title: 'Location', col: 1, el: h('div', { class: 'card stack' }, h('h3', { style: { marginBottom: 0 } }, 'Location'), crumbs, placeChips) },
+      { id: 'contract', title: 'Contract', col: 1, el: contract.el },
+      { id: 'pads', title: 'Buttons', col: 2, el: pads.el },
+      { id: 'log', title: 'Session log', col: 2, el: log.el },
+    ]);
+    root.append(help.el, noActor, lay.bar, grid);
+
 
     let crumbSig = '';
+    this.arrange = () => { if (grid.hidden) toast('The panels show once your character is in the game.'); else lay.toggle(); };
     this.onStatus = (s) => {
       help.update();
       log.update(s);
@@ -60,6 +67,7 @@ export default {
       help.el.hidden = live;
       noActor.hidden = !live || !!a;
       grid.hidden = !live || !a;
+      if (grid.hidden) lay.stop();
       if (!live) help.update();
       if (!live || !a) return;
       const v = a.vitals || {}, st = a.state || {}, e = a.environment || {};
@@ -90,7 +98,7 @@ export default {
       const loco = en(st.locomotion, 'ACTOR_LOCOMOTION_STATE_');
       const words = { ON_FOOT: 'On foot', EVA: 'EVA', SEATED: 'Seated' };
       const chips = [[words[loco] || '', loco === 'EVA' ? 'info' : '']];
-      if (st.seatName) chips.push([st.seatName, '']);
+      if (st.seatName) chips.push([seatLabel(st.seatName), '']);
       if (num(st.crimeStat) > 0) chips.push(['CrimeStat ' + st.crimeStat, 'bad']);
       const sig = JSON.stringify(chips);
       if (stateChips._sig !== sig) {

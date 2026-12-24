@@ -1,4 +1,4 @@
-// Button pads: the tabbed grid of big buttons on the Flight, On Foot and
+// Button pads: the tabbed grid of big buttons on the Flight, Ground, On Foot and
 // Mining screens, plus the editor for arranging them.
 import { h, clear, api, saved, toast, openSheet, formSheet, pickSheet, confirmSheet, uid, state, prefs, setClass, setText, en } from './core.js';
 import { loadCatalogue, catalogue, defaultPads, labelFor, groupFor, mirror } from './actions.js';
@@ -15,6 +15,25 @@ export async function initPads() {
     doc = v && v.v === 1 && Array.isArray(v.flight) && Array.isArray(v.foot) ? v : defaultPads(catalogue());
     // Pads saved before the Mining screen had its own get the standard ones.
     if (!Array.isArray(doc.mining) || !doc.mining.length) doc.mining = defaultPads(catalogue()).mining.map((p) => ({ ...p, id: 'm' + p.id, buttons: p.buttons.map((b) => ({ ...b, id: 'm' + b.id })) }));
+    if (!Array.isArray(doc.ground) || !doc.ground.length) doc.ground = defaultPads(catalogue()).ground.map((p) => ({ ...p, id: 'g' + p.id, buttons: p.buttons.map((b) => ({ ...b, id: 'g' + b.id })) }));
+    // Pads saved before the hand-weapon buttons existed get them once. The
+    // mark is saved with the next edit, so deleting the pad sticks.
+    if (!doc.added || !doc.added.weapons) {
+      const w = defaultPads(catalogue()).foot.find((p) => p.name === 'Weapons');
+      if (w && !doc.foot.some((x) => x.name === 'Weapons')) doc.foot.push({ ...w, id: uid(), buttons: w.buttons.map((b) => ({ ...b, id: uid() })) });
+      doc.added = { ...doc.added, weapons: true };
+    }
+    // The tractor pads this app added for a while are taken out again.
+    if (doc.added && doc.added.tractor === true) {
+      const keyOnly = (p) => p.buttons.every((b) => b.type === 'key');
+      doc.foot = doc.foot.filter((p) => !(p.name === 'Tractor' && keyOnly(p)));
+      doc.ground = doc.ground.filter((p) => !(p.name === 'Tractor' && p.buttons.every((b) => /^tractor_beam_vehicle_/.test(b.action || ''))));
+      // It also put two tractor buttons right after the first Salvage button.
+      const salvage = doc.flight.find((p) => p.name === 'Salvage');
+      const isT = (b) => !!b && /^tractor_beam_vehicle_/.test(b.action || '');
+      if (salvage && isT(salvage.buttons[1]) && isT(salvage.buttons[2])) salvage.buttons.splice(1, 2);
+      doc.added = { ...doc.added, tractor: 'removed' };
+    }
     panels.forEach((p) => p.redraw());
   });
 }
@@ -138,7 +157,7 @@ export function createPadPanel(ctx) {
 
   function onFrame(frame) {
     paint(frame);
-    if ((ctx !== 'flight' && ctx !== 'mining') || editing || !doc || !prefs.get('autoPad', true)) return;
+    if ((ctx !== 'flight' && ctx !== 'mining' && ctx !== 'ground') || editing || !doc || !prefs.get('autoPad', true)) return;
     const mode = en(frame && frame.actor && frame.actor.state && frame.actor.state.operatorMode, 'ACTOR_OPERATOR_MODE_');
     if (mode === lastMode) return;
     lastMode = mode;
@@ -217,7 +236,7 @@ export function createPadPanel(ctx) {
   }
   async function editPad(p) {
     const fields = [{ key: 'name', label: 'Name', value: p.name, required: true, max: 18 }];
-    if (ctx === 'flight' || ctx === 'mining') fields.push({ key: 'auto', label: 'Open by itself when the seat mode is', type: 'select', value: (p.auto || [])[0] || '', options: [{ value: '', label: 'Never' }, ...AUTO_MODES.map((m) => ({ value: m, label: m.replace(/_/g, ' ').toLowerCase() }))] });
+    if (ctx === 'flight' || ctx === 'mining' || ctx === 'ground') fields.push({ key: 'auto', label: 'Open by itself when the seat mode is', type: 'select', value: (p.auto || [])[0] || '', options: [{ value: '', label: 'Never' }, ...AUTO_MODES.map((m) => ({ value: m, label: m.replace(/_/g, ' ').toLowerCase() }))] });
     const v = await formSheet({ title: 'Pad', fields, extraActions: [{ id: 'left', label: '◀ Move' }, { id: 'right', label: 'Move ▶' }, { id: 'delete', label: 'Delete pad', kind: 'danger' }] });
     if (!v) return;
     const list = doc[ctx], i = list.indexOf(p);
@@ -231,7 +250,7 @@ export function createPadPanel(ctx) {
       list.splice(i, 1); list.splice(j, 0, p);
     } else {
       p.name = v.name;
-      if (ctx === 'flight' || ctx === 'mining') p.auto = v.auto ? [v.auto] : [];
+      if (ctx === 'flight' || ctx === 'mining' || ctx === 'ground') p.auto = v.auto ? [v.auto] : [];
     }
     await save();
   }

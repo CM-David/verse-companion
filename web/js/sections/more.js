@@ -10,8 +10,9 @@ import split from '../more/split.js';
 import logbook from '../more/logbook.js';
 import perf from '../more/perf.js';
 import notes from '../more/notes.js';
+import loadout from '../more/loadout.js';
 
-const tools = [trip, map, ships, timers, checklists, split, logbook, perf, notes];
+const tools = [trip, map, ships, loadout, timers, checklists, split, logbook, perf, notes];
 const byId = new Map(tools.map((t) => [t.id, t]));
 
 let ctxRef = null, shelf = null, stage = null, stageTitle = null, stageBody = null, current = null;

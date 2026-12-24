@@ -353,7 +353,7 @@ func TestHTTP(t *testing.T) {
 	if code, out := do("GET", "/api/diagnostics", token, ""); code != 200 || out["link"] == nil {
 		t.Errorf("diagnostics: %d", code)
 	}
-	for _, name := range []string{"mining", "blueprints"} {
+	for _, name := range []string{"mining", "blueprints", "loadout"} {
 		resp, err := http.Get(srv.URL + "/api/gamedata/" + name + "?token=" + token)
 		if err != nil || resp.StatusCode != 200 {
 			t.Fatalf("gamedata %s: %v", name, err)
@@ -408,5 +408,69 @@ func TestOrderAddresses(t *testing.T) {
 	got = orderAddresses([]string{"192.168.1.20", "10.8.0.2"}, "10.8.0.2")
 	if got[0] != "10.8.0.2" || len(got) != 2 {
 		t.Fatalf("outbound address must lead: %v", got)
+	}
+}
+
+func TestWebStamp(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.js", "one")
+	write("b.css", "two")
+	first := webStamp(os.DirFS(dir))
+	if len(first) != 16 || first != webStamp(os.DirFS(dir)) {
+		t.Fatalf("stamp should be 16 characters and steady, got %q", first)
+	}
+	write("a.js", "one!")
+	changed := webStamp(os.DirFS(dir))
+	if changed == first {
+		t.Fatal("stamp did not change when a file changed")
+	}
+	write("a.js", "one")
+	if webStamp(os.DirFS(dir)) != first {
+		t.Fatal("stamp did not return when the file was put back")
+	}
+	if builtInStamp() == "" || builtInStamp() == webStamp(os.DirFS(t.TempDir())) {
+		t.Fatal("the built-in app has no stamp of its own")
+	}
+}
+
+func TestBuildShops(t *testing.T) {
+	items := []uexPrice{
+		{Item: "FR-66", Terminal: 2, Buy: 900},
+		{Item: "FR-66", Terminal: 1, Buy: 700},
+		{Item: "FR-66", Terminal: 1, Buy: 800}, // the same shop twice: the first one counts
+		{Item: "Hot Dog", Terminal: 1, Buy: 5}, // not a component the app shows
+		{Item: "Rampart", Terminal: 2, Buy: 0}, // listed but not sold
+	}
+	vehicles := []uexPrice{{Vehicle: "Prospector", Terminal: 3, Buy: 2061000}}
+	terminals := []uexTerminal{
+		{ID: 1, Name: "Dumper's Depot", City: "Area 18", Planet: "ArcCorp", System: "Stanton"},
+		{ID: 2, Name: "Platinum Bay", Station: "Port Tressler", Planet: "microTech", System: "Stanton"},
+		{ID: 3, Name: "New Deal", City: "Lorville", Planet: "Hurston", System: "Stanton"},
+		{ID: 4, Name: "Unused"},
+	}
+	doc := buildShops(items, vehicles, terminals, map[string]bool{"fr-66": true, "rampart": true}, time.Unix(100, 0))
+	if !doc.Have || doc.At != 100000 {
+		t.Fatalf("have=%v at=%d", doc.Have, doc.At)
+	}
+	got := doc.Items["fr-66"]
+	if len(got) != 2 || got[0] != [2]float64{1, 700} || got[1] != [2]float64{2, 900} {
+		t.Fatalf("fr-66 offers = %v", got)
+	}
+	if len(doc.Items) != 1 {
+		t.Fatalf("items kept = %v", doc.Items)
+	}
+	if p := doc.Ships["prospector"]; len(p) != 1 || p[0][1] != 2061000 {
+		t.Fatalf("prospector offers = %v", p)
+	}
+	if doc.Places["2"] != [3]string{"Platinum Bay", "Port Tressler, microTech", "Stanton"} {
+		t.Fatalf("place 2 = %v", doc.Places["2"])
+	}
+	if _, ok := doc.Places["4"]; ok || len(doc.Places) != 3 {
+		t.Fatalf("places = %v", doc.Places)
 	}
 }
