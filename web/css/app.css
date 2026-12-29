@@ -63,6 +63,12 @@ a { color: var(--accent2); }
 .top-left h1 { font-size: 21px; font-weight: 700; white-space: nowrap; }
 .top-sub { color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top-right { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.top-perf { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--text); font: inherit; }
+.top-perf > span { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.top-perf small { color: var(--dim); font-size: 11px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
+.top-perf b { font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
+.top-perf b.warn { color: var(--warn); } .top-perf b.bad { color: var(--bad); }
+.top-perf:active { background: rgba(255, 255, 255, .05); }
 .top-clock { color: var(--muted); font-size: 14px; min-width: 44px; text-align: right; }
 .top-alert { padding: 6px 12px; border-radius: 999px; background: var(--bad); color: #1b0606; font-weight: 800; font-size: 13px; letter-spacing: .4px;
   text-transform: uppercase; animation: pulse 0.9s ease-in-out infinite; max-width: 38vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -254,7 +260,9 @@ textarea.input { min-height: 96px; resize: vertical; }
 @media (max-width: 620px) {
   .cockpit { grid-template-columns: minmax(0, 1fr); }
   .c3, .c4, .c5, .c6 { grid-column: span 12; }
-  .top-sub, .top-clock { display: none; }
+  .top-sub, .top-clock, .top-perf small { display: none; }
+  .top-perf { gap: 8px; padding: 0 8px; }
+  .top-perf > span:nth-child(n+2) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 

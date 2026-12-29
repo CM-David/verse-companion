@@ -1,5 +1,5 @@
 // Start-up, pairing, the section rail and routing live data to the open screen.
-import { state, api, on, h, svg, clear, connectEvents, disconnectEvents, prefs, toast, setText, fmt, setAwake, en } from './core.js';
+import { state, api, on, h, svg, clear, connectEvents, disconnectEvents, prefs, toast, setText, fmt, setAwake, en, num } from './core.js';
 import { initPads } from './pads.js';
 import { initAlerts } from './alerts.js';
 import { LINK_TEXT } from './widgets.js';
@@ -124,6 +124,20 @@ function drawTop() {
   const ship = (f && f.vehicle && f.vehicle.state && f.vehicle.state.name) || (seat && seat.name) || '';
   const who = (st && st.playerName) || (state.status && state.status.session && state.status.session.player) || '';
   setText($('top-sub'), [who, ship, hier[hier.length - 1]].filter(Boolean).join('  ·  '));
+  drawPerf();
+}
+// Frame rate, ping and server rate, always in view. They come with the game's
+// "Game Telemetry Debug Info" option; without it the three read "–".
+function drawPerf() {
+  const d = state.online && state.frame && state.frame.game && state.frame.game.debug;
+  const put = (id, v, unit, warn, bad, low) => {
+    const el = $(id), ok = d && v > 0;
+    setText(el, ok ? Math.round(v) + unit : '–');
+    el.className = !ok ? '' : (low ? v < bad : v > bad) ? 'bad' : (low ? v < warn : v > warn) ? 'warn' : '';
+  };
+  put('top-fps', d ? num(d.fps) : 0, '', 30, 20, true);
+  put('top-ping', d && d.network ? num(d.network.pingMs) : 0, ' ms', 120, 250, false);
+  put('top-sfps', d && d.server ? num(d.server.fps) : 0, '', 15, 8, true);
 }
 function drawClock() { setText($('top-clock'), fmt.clock(Date.now())); }
 
@@ -188,6 +202,7 @@ async function start() {
     on('online', (up) => { if (up) checkForUpdate(); });
     on('badge', (b) => ctx.setBadge(b.id, b.n));
     $('top-link').onclick = () => show('settings', 'connection');
+    $('top-perf').onclick = () => show('more', 'perf');
     $('top-arrange').onclick = () => { if (current && current.arrange) current.arrange(); };
     setInterval(drawClock, 15000);
   }
